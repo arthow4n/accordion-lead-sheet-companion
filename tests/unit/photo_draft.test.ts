@@ -239,3 +239,28 @@ test("the cropped bar at the caret does not advance twice across printed line br
   }
   expect(barAtCaret("D | ", 4)).toBe(1);
 });
+test("even confident alterations and cancellations outside the signature are checked, never respelled", () => {
+  for (
+    const [signature, normal, unusual, expected] of [
+      ["", "4b", "4b-", -1],
+      ["f#c#", "4f#", "4fn", 0],
+      ["b-e-", "4b-", "4b", 0],
+      ["b-", "4e", "4e-", -1],
+    ] as const
+  ) {
+    const model = parseHumdrumScore(
+      "*k[" + signature + "]\n*M4/4\n" + normal + "\n" + unusual + "\n2d\n=\n1d",
+      { readings: [] },
+    );
+    model.measures[0].melody.forEach((n) => n.confidence = .999);
+    const draft = buildPhotoDraft(input(), "Study", model);
+    const notes = draft.measures[0].melody;
+    expect(notes[0].needsReview).toBeUndefined();
+    expect(notes[1].needsReview).toBe(true);
+    expect(notes[1].pitch?.alter).toBe(expected);
+    expect(notes[1].confidence).toBe(.999);
+    expect(draft.issues.filter((i) => i.measureId === "bar0").map((i) => i.code)).toContain(
+      "low_melody_confidence",
+    );
+  }
+});

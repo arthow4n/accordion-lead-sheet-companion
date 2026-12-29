@@ -19,6 +19,17 @@ export function noteNeedsCheck(event: MelodyEvent) {
   return !!event.needsReview || (event.confidence ?? 1) < .85;
 }
 
+/** Optical accidentals outside the reported signature deserve a glance,
+ * including a possible cancellation. Keep the read pitch exactly as is. */
+function checkAccidental(event: MelodyEvent, fifths = 0) {
+  if (!event.pitch || event.rest) return false;
+  const order = fifths > 0 ? "FCGDAEB" : "BEADGCF";
+  const expected = order.slice(0, Math.abs(fifths)).includes(event.pitch.step)
+    ? Math.sign(fifths)
+    : 0;
+  return event.pitch.alter !== expected;
+}
+
 /** Decoder scores apply to individual cells. A confidently mistaken key can
  * affect the whole page. A real modulation is possible, so offer inspection
  * without ever choosing the most frequent key or inserting accidentals. */
@@ -130,7 +141,7 @@ export function buildPhotoDraft(
       measure.key = caution ? undefined : candidate.key;
       measure.melody = candidate.melody.map((event, i) => ({
         ...event,
-        needsReview: caution ? true : undefined,
+        needsReview: caution || checkAccidental(event, candidate.key?.fifths) ? true : undefined,
         id: id + "-note-" + i,
         sourceBox: box,
       }));
@@ -140,6 +151,8 @@ export function buildPhotoDraft(
           "low_melody_confidence",
           caution
             ? "Verify every pitch and accidental before using the button guide."
+            : measure.melody.some((n) => n.needsReview)
+            ? "Check the marked accidental or natural against the print."
             : "Check the marked notes against the print.",
         );
       }

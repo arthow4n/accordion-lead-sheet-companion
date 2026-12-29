@@ -47,6 +47,7 @@ import {
   getNextScorePlaybackIndex,
   getPhraseLoopRange,
   getScoreCountInBeats,
+  measureLength,
 } from "../../src/hooks/useScorePlayback.ts";
 import { zipSync } from "fflate";
 import { DOMParser as TestDomParser, XMLSerializer as TestXmlSerializer } from "@xmldom/xmldom";
@@ -613,6 +614,27 @@ test("score playback helpers bound count-in and select contiguous phrase loops",
   assertEquals(getPhraseLoopRange([], 0), null);
   assertEquals(getNextScorePlaybackIndex(1, 3, { start: 0, end: 1 }), 0);
   assertEquals(getNextScorePlaybackIndex(1, 3, null), 2);
+});
+
+test("the playback clock uses a pickup's written duration and preserves empty timed bars", () => {
+  const time = { beats: 4, beatType: 4 };
+  const opening = measure({
+    time,
+    melody: [
+      { id: "r", offset: rational(0), duration: rational(1, 2), rest: true },
+      {
+        id: "n",
+        offset: rational(1, 2),
+        duration: rational(1, 2),
+        rest: false,
+        pitch: { step: "B", octave: 4, alter: 0 },
+      },
+    ],
+  });
+  assertEquals(measureLength(opening), 1);
+  assertEquals(measureLength({ ...opening, time: undefined }, time), 1);
+  assertEquals(measureLength(measure(), time), 4);
+  assertEquals(measureLength(measure({ time: { beats: 6, beatType: 8 }, writtenIndex: 1 })), 3);
 });
 
 test("MXL parser rejects duplicate paths after dot-segment normalization", () => {

@@ -196,6 +196,8 @@ export class Session {
 
 export async function audit(checks: (session: Session) => Promise<void>) {
   const server = await createServer({
+    // Keep this audit from replacing a running dev server's worker modules.
+    cacheDir: "node_modules/.vite-reader-audit",
     server: { host: "127.0.0.1", port: 5192, hmr: false },
     logLevel: "error",
   });

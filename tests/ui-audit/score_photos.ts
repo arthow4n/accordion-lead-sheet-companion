@@ -6,6 +6,7 @@ import { createServer } from "vite";
 import type { photoCases } from "./score_photo_cases.ts";
 
 const server = await createServer({
+  cacheDir: "node_modules/.vite-photo-audit",
   server: { host: "127.0.0.1", port: 5191, hmr: false },
   logLevel: "error",
 });

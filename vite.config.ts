@@ -17,6 +17,9 @@ try {
 export default defineConfig({
   base: "./",
   server: { proxy: { "/api": "http://127.0.0.1:8787" } },
+  // The optional melody worker is the only importer. Resolve it up front
+  // so a first scan in development doesn't replace an in-flight worker.
+  optimizeDeps: { include: ["onnxruntime-web"] },
   preview: { proxy: { "/api": "http://127.0.0.1:8787" } },
   define: {
     __COMMIT_HASH__: JSON.stringify(commitHash),

@@ -24,9 +24,12 @@ export interface ScorePlaybackReturn {
   reset: () => void;
 }
 
-function measureLength(measure: ScoreMeasure, fallbackTime?: ScoreDocument["time"]): number {
+export function measureLength(measure: ScoreMeasure, fallbackTime?: ScoreDocument["time"]): number {
   const time = measure.time || fallbackTime;
-  if (time) return Math.max(0.25, time.beats * 4 / time.beatType);
+  const nominal = time ? Math.max(0.25, time.beats * 4 / time.beatType) : undefined;
+  // A pickup keeps the signature of the following full measure. The
+  // accepted shorter first bar should not add silent beats at every turn.
+  if (nominal && (measure.writtenIndex !== 0 || !measure.melody.length)) return nominal;
   const eventEnd = [...measure.melody, ...measure.harmonies].reduce((latest, event) => {
     const end = event.offset.numerator / event.offset.denominator +
       ("duration" in event && event.duration
@@ -34,6 +37,7 @@ function measureLength(measure: ScoreMeasure, fallbackTime?: ScoreDocument["time
         : 0);
     return Math.max(latest, end);
   }, 0);
+  if (nominal) return eventEnd > 0 ? Math.min(nominal, eventEnd) : nominal;
   return Math.max(0.25, eventEnd || 1);
 }
 

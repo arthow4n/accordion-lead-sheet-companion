@@ -49,12 +49,14 @@ export default function App(
   { initialSongs = PRESET_SONGS, startAdding = false, storageWarning = false }: AppProps = {},
 ): React.JSX.Element {
   const availableSongs = initialSongs.length > 0 ? initialSongs : PRESET_SONGS;
-  const initialSong = getInitialSong(availableSongs);
-  const initialViewMode = getInitialViewMode(initialSong);
   const [songs, setSongs] = useState<LeadSheetSong[]>(availableSongs);
-  const [currentSong, setCurrentSong] = useState<LeadSheetSong>(initialSong);
-  const [capo, setCapo] = useState<number>(initialSong?.capoFret ?? initialSong?.capo ?? 0);
-  const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode);
+  // URL resolution also remembers the selected song and view. Do it once,
+  // never on each playback frame or while previewing an unsaved scan.
+  const [currentSong, setCurrentSong] = useState<LeadSheetSong>(() =>
+    getInitialSong(availableSongs)
+  );
+  const [capo, setCapo] = useState<number>(currentSong?.capoFret ?? currentSong?.capo ?? 0);
+  const [viewMode, setViewMode] = useState<ViewMode>(() => getInitialViewMode(currentSong));
   const [noteSpelling, setNoteSpelling] = useState<NoteSpelling>(() =>
     getLastPersistedNoteSpelling()
   );
