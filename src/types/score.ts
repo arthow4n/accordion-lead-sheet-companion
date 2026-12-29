@@ -49,6 +49,8 @@ export interface ImageBox {
   /** Width/height of the source image in the same coordinate space. */
   sourceWidth?: number;
   sourceHeight?: number;
+  /** Source-page corners, clockwise from the top left. Old axis-aligned crops omit them. */
+  corners?: [number, number, number, number, number, number, number, number];
 }
 
 export type ScoreIssueSeverity = "info" | "warning" | "error";
@@ -166,6 +168,7 @@ export interface ScoreCursor {
 export interface ScorePhotoMeasureGeometry {
   id: string;
   writtenIndex: number;
+  systemIndex?: number;
   box: ImageBox;
   source: "automatic" | "manual";
 }
@@ -211,4 +214,15 @@ export interface ScorePhotoPreprocessingResult {
   deskewAngleDegrees: number;
   processingTimeMs: number;
   usedFallback: boolean;
+  /** Local print readings. No raw text means a visible mark couldn't be read safely. */
+  symbols?: PhotoSymbol[];
+  /** Partial detection must never be treated as a complete reading. */
+  caution?: "small-print" | "dense-page";
+}
+
+export interface PhotoSymbol {
+  index: number;
+  box: ImageBox;
+  raw?: string;
+  review?: boolean;
 }

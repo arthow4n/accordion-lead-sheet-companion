@@ -55,7 +55,9 @@ function issue(
 function isFiniteBox(box: ImageBox | undefined): boolean {
   if (box === undefined) return true;
   if (!box || typeof box !== "object") return false;
-  return [box.x, box.y, box.width, box.height].every(Number.isFinite) && box.width >= 0 &&
+  return (!box.corners || (Array.isArray(box.corners) && box.corners.length === 8 &&
+    box.corners.every(Number.isFinite))) &&
+    [box.x, box.y, box.width, box.height].every(Number.isFinite) && box.width >= 0 &&
     box.height >= 0 &&
     (box.sourceWidth === undefined || (Number.isFinite(box.sourceWidth) && box.sourceWidth >= 0)) &&
     (box.sourceHeight === undefined ||
@@ -133,6 +135,8 @@ function isValidPhotoLayout(layout: ScorePhotoLayout | undefined): boolean {
     ids.add(measure.id);
     if (
       !Number.isSafeInteger(measure.writtenIndex) || measure.writtenIndex < 0 ||
+      (measure.systemIndex !== undefined &&
+        (!Number.isSafeInteger(measure.systemIndex) || measure.systemIndex < 0)) ||
       !isFiniteBox(measure.box) || measure.source !== "automatic" && measure.source !== "manual"
     ) {
       return false;

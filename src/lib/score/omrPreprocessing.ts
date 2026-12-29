@@ -9,6 +9,7 @@
 
 import type { ImageBox } from "../../types/score.ts";
 import type { RawImageData } from "./photoPreprocessing.ts";
+import { cropPoint, cropSize } from "./rectification.ts";
 
 export const OMR_FIXED_HEIGHT = 128;
 export const OMR_MAX_WIDTH = 1000;
@@ -62,8 +63,12 @@ export function extractStaffCropTensor(
   const cropRight = Math.min(layoutWidth, Math.ceil(box.x + box.width));
   const cropBottom = Math.min(layoutHeight, Math.ceil(box.y + box.height + padBottom));
 
-  const cropW = Math.max(1, cropRight - cropX);
-  const cropH = Math.max(1, cropBottom - cropY);
+  const upright = cropSize(box);
+  const cropW = Math.max(1, box.corners ? upright.width : cropRight - cropX);
+  const cropH = Math.max(
+    1,
+    box.corners ? upright.height * (1 + headroomRatio + footroomRatio) : cropBottom - cropY,
+  );
 
   const targetHeight = OMR_FIXED_HEIGHT;
   const scaledWidth = Math.ceil((cropW * targetHeight) / cropH);
@@ -86,11 +91,20 @@ export function extractStaffCropTensor(
     for (let tx = 0; tx < targetWidth; tx++) {
       const layoutX = cropX + (tx + 0.5) * scaleX - 0.5;
       const layoutY = cropY + (ty + 0.5) * scaleY - 0.5;
-      // Invert the layout rotation before sampling the original photo.
-      const srcX = (centerX + cos * (layoutX - centerX) - sin * (layoutY - centerY) + 0.5) *
-          sourceScaleX - 0.5;
-      const srcY = (centerY + sin * (layoutX - centerX) + cos * (layoutY - centerY) + 0.5) *
-          sourceScaleY - 0.5;
+      // Old layouts used one global rotation. New crops carry their own
+      // perspective map and must not be rotated a second time.
+      const [x, y] = box.corners
+        ? cropPoint(
+          box,
+          (tx + .5) / targetWidth,
+          (ty + .5) / targetHeight * (1 + headroomRatio + footroomRatio) - headroomRatio,
+        )
+        : [
+          centerX + cos * (layoutX - centerX) - sin * (layoutY - centerY) + 0.5,
+          centerY + sin * (layoutX - centerX) + cos * (layoutY - centerY) + 0.5,
+        ];
+      const srcX = x * sourceScaleX - 0.5;
+      const srcY = y * sourceScaleY - 0.5;
       if (srcX < 0 || srcX > source.width - 1 || srcY < 0 || srcY > source.height - 1) {
         tensorData[ty * targetWidth + tx] = 1;
         continue;

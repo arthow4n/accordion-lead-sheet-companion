@@ -10,8 +10,7 @@ import type {
 import { createInitialPhotoLayout } from "./photoGuidance.ts";
 
 /**
- * Capability gate for automatic photograph melody recognition.
- * Kept false until Milestone 7 browser feasibility and OMR validation pass.
+ * The optional melody model is separate from quick, local chord recognition.
  */
 export const PHOTO_OMR_CAPABILITY_ENABLED = true;
 
@@ -180,8 +179,6 @@ export class MatTracker {
   }
 }
 
-import cvModule from "@techstark/opencv-js";
-
 let openCvPromise: Promise<OpenCvInstance> | null = null;
 
 /** Load @techstark/opencv-js instance. */
@@ -192,6 +189,8 @@ export async function loadOpenCv(): Promise<OpenCvInstance> {
   }
   if (!openCvPromise) {
     openCvPromise = (async (): Promise<OpenCvInstance> => {
+      // Only the legacy comparison API requires OpenCV.
+      const cvModule = await import("@techstark/opencv-js");
       const cvObj: any = (cvModule as any)?.default || cvModule;
       if (cvObj && typeof cvObj === "object" && "ready" in cvObj && cvObj.ready) {
         return (await cvObj.ready) as OpenCvInstance;
@@ -877,15 +876,21 @@ export async function preprocessScorePhoto(
   let raw: RawImageData;
   if ("data" in input && input.data instanceof Uint8ClampedArray) {
     raw = downscaleRawImageData(input, MAX_PHOTO_PREPROCESS_LONG_EDGE);
-  } else if (typeof OffscreenCanvas !== "undefined") {
+  } else if (typeof OffscreenCanvas !== "undefined" || typeof document !== "undefined") {
     const bitmap = input as ImageBitmap;
     const maxDim = Math.max(bitmap.width, bitmap.height);
     const scale = Math.min(1.0, MAX_PHOTO_PREPROCESS_LONG_EDGE / maxDim);
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = new OffscreenCanvas(width, height);
+    const canvas = typeof OffscreenCanvas !== "undefined"
+      ? new OffscreenCanvas(width, height)
+      : document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Could not create OffscreenCanvas 2D context.");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
     ctx.drawImage(bitmap, 0, 0, width, height);
     const imgData = ctx.getImageData(0, 0, width, height);
     raw = { data: imgData.data, width, height };
@@ -895,7 +900,10 @@ export async function preprocessScorePhoto(
 
   checkAborted(options?.signal);
 
-  if (typeof Worker !== "undefined" && options?.useWorker !== false) {
+  if (
+    typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" &&
+    options?.useWorker !== false
+  ) {
     try {
       const { getScoreImageClient } = await import("./scoreImageClient.ts");
       const client = getScoreImageClient();
@@ -904,10 +912,10 @@ export async function preprocessScorePhoto(
       if (err instanceof DOMException && err.name === "AbortError") {
         throw err;
       }
-      // Fallback to direct CV execution if worker cannot start in current environment
+      // The exact same reader can run without a worker.
     }
   }
 
-  const cv = await loadOpenCv();
-  return processScoreImageWithCv(cv, raw, options);
+  const { scanStaves } = await import("./staffScan.ts");
+  return scanStaves(raw, options);
 }

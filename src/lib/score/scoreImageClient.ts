@@ -1,5 +1,5 @@
 /**
- * Score Image Client for offloading OpenCV photo preprocessing to scoreImage.worker.ts.
+ * Run staff and print recognition off the main thread.
  * Path: src/lib/score/scoreImageClient.ts
  */
 
@@ -90,7 +90,7 @@ export class ScoreImageWorkerClient implements ScoreImageClient {
   };
 
   /**
-   * Submit an image to the background worker for CV preprocessing with Transferable ArrayBuffer.
+   * Submit an image to the background worker with a transferable ArrayBuffer.
    */
   process(
     imageData: RawImageData,
@@ -118,9 +118,11 @@ export class ScoreImageWorkerClient implements ScoreImageClient {
 
       if (signal) {
         abortListener = () => {
-          worker.postMessage({ type: "cancel", id: requestId } satisfies ScoreImageWorkerRequest);
           cleanup();
           this.pendingRequests.delete(requestId);
+          // A synchronous scan cannot service cancel messages until it has
+          // finished. Stop it immediately when no other request needs it.
+          if (!this.pendingRequests.size) this.terminate();
           reject(new DOMException("Photo preprocessing was aborted.", "AbortError"));
         };
         signal.addEventListener("abort", abortListener);

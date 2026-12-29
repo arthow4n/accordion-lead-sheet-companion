@@ -1,9 +1,8 @@
 import {
-  loadOpenCv,
-  processScoreImageWithCv,
   type RawImageData,
   type ScorePreprocessingOptions,
 } from "../lib/score/photoPreprocessing.ts";
+import { scanStaves } from "../lib/score/staffScan.ts";
 import type { ScorePhotoPreprocessingResult } from "../types/score.ts";
 
 export type ScoreImageWorkerRequest =
@@ -29,18 +28,7 @@ self.onmessage = async (event: MessageEvent<ScoreImageWorkerRequest>) => {
   if (!req || typeof req !== "object") return;
 
   if (req.type === "init") {
-    try {
-      await loadOpenCv();
-      self.postMessage({ type: "init-done" } satisfies ScoreImageWorkerResponse);
-    } catch (err) {
-      self.postMessage(
-        {
-          type: "error",
-          id: "init",
-          error: err instanceof Error ? err.message : "Failed to initialize OpenCV",
-        } satisfies ScoreImageWorkerResponse,
-      );
-    }
+    self.postMessage({ type: "init-done" } satisfies ScoreImageWorkerResponse);
     return;
   }
 
@@ -60,7 +48,6 @@ self.onmessage = async (event: MessageEvent<ScoreImageWorkerRequest>) => {
     activeAborts.set(id, controller);
 
     try {
-      const cv = await loadOpenCv();
       const rawData = imageData.data instanceof Uint8ClampedArray
         ? imageData.data
         : new Uint8ClampedArray(imageData.data);
@@ -76,7 +63,7 @@ self.onmessage = async (event: MessageEvent<ScoreImageWorkerRequest>) => {
         signal: controller.signal,
       };
 
-      const result = processScoreImageWithCv(cv, normalizedImage, mergedOptions);
+      const result = scanStaves(normalizedImage, mergedOptions);
       activeAborts.delete(id);
       self.postMessage({ type: "result", id, result } satisfies ScoreImageWorkerResponse);
     } catch (err) {

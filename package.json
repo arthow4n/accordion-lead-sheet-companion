@@ -25,6 +25,7 @@
     "test:omr": "vitest run --mode omr",
     "verify": "npm run fmt:check && npm run lint && npm run typecheck && npm test",
     "audit:ui": "node tests/ui-audit/audit_runner.ts",
+    "audit:photos": "node tests/ui-audit/score_photos.ts",
     "audit:stress": "node tests/ui-audit/challenger_stress_runner.ts",
     "audit:stress:m3": "node tests/ui-audit/challenger_m3_stress_runner.ts"
   },

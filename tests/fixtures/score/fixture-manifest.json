@@ -1,5 +1,32 @@
 {
   "schemaVersion": 1,
-  "fixtures": [],
+  "fixtures": [
+    {
+      "id": "bridge-study-v1",
+      "path": "bridge.musicxml",
+      "sha256": "771cdd8801e8dd51317e171f462063d3666345e6576a1301153465bf6ff82023",
+      "work": "Bridge study, original 12-bar single-staff sight-reading exercise",
+      "method": "Authored in MusicXML 3.1 with Node 24.22.3. OSMD 2.2.0 SVG, built-in notation glyphs and browser serif. No model used.",
+      "creator": "Codex for the Accordion Lead Sheet Companion project",
+      "source": "Original synthetic exercise, no external musical source",
+      "rights": "Original test work and engraving instructions created for use, modification and redistribution with this repository. No third-party score or image included.",
+      "kind": "synthetic",
+      "reviewer": "Codex (provenance and rendering reviewed, no human performance review)",
+      "reviewDate": "2026-12-29"
+    },
+    {
+      "id": "harbour-study-v1",
+      "path": "printStudy.ts",
+      "sha256": "a0ef82ccf121bca4a4b6e9a734ab78f6972265b83457d5ea6797a7f908db7c63",
+      "work": "Harbour exercise, original 16-bar single and double-staff print geometry study",
+      "method": "Authored in TypeScript. Canvas 2D with local serif and sans-serif, Google Chrome for Testing 159.0.8154.112. Synthetic perspective, rotation, blur, JPEG compression, shadow and seeded noise. No model used.",
+      "creator": "Codex for the Accordion Lead Sheet Companion project",
+      "source": "Original synthetic exercise, no external musical source",
+      "rights": "Original test work and engraving instructions created for use, modification and redistribution with this repository. No third-party score or image included.",
+      "kind": "synthetic",
+      "reviewer": "Codex (provenance and rendering reviewed, no human performance review)",
+      "reviewDate": "2026-12-29"
+    }
+  ],
   "policy": "docs/score-reader/fixture-policy.md"
 }
