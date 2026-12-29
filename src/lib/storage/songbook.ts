@@ -1,4 +1,4 @@
-import { del, get, set } from "idb-keyval";
+import { del, get, set, update } from "idb-keyval";
 import type { LeadSheetSong } from "../../types/index.ts";
 import { PRESET_SONGS } from "./presets.ts";
 import { validateScoreDocument } from "../score/validation.ts";
@@ -48,6 +48,8 @@ export function normalizeSongRecord(value: unknown): LeadSheetSong | undefined {
   if (value.lines.length > 100_000) return undefined;
   const capoRaw = typeof value.capoFret === "number" && Number.isFinite(value.capoFret)
     ? value.capoFret
+    : typeof value.capo === "number" && Number.isFinite(value.capo)
+    ? value.capo
     : 0;
   const capoFret = ((Math.trunc(capoRaw) % 12) + 12) % 12;
   const updatedAt = typeof value.updatedAt === "number" && Number.isFinite(value.updatedAt)
@@ -91,26 +93,43 @@ async function quarantine(records: unknown[]): Promise<void> {
   else memoryStore.set(SONGBOOK_QUARANTINE_KEY, bounded);
 }
 
-async function readStoredSongs(): Promise<LeadSheetSong[]> {
-  let stored: unknown;
-  if (isIndexedDbAvailable()) stored = await get<unknown>(SONGBOOK_STORAGE_KEY);
-  else stored = memoryStore.get(SONGBOOK_STORAGE_KEY);
-  const rawSongs = unwrapSongs(stored);
-  const valid: LeadSheetSong[] = [];
-  const invalid: unknown[] = [];
-  for (const raw of rawSongs) {
-    const normalized = normalizeSongRecord(raw);
-    if (normalized) valid.push(normalized);
-    else invalid.push(raw);
+function storedRows(stored: unknown) {
+  if (stored === undefined) return [];
+  if (Array.isArray(stored)) return stored as unknown[];
+  if (
+    isRecord(stored) && Array.isArray(stored.songs) &&
+    (stored.version === undefined || stored.version === 1 ||
+      stored.version === SONGBOOK_SCHEMA_VERSION)
+  ) {
+    return stored.songs as unknown[];
   }
-  await quarantine(invalid);
-  return valid;
+  throw new Error("Unrecognized songbook format. Your library has been left untouched.");
 }
 
-async function writeSongs(songs: LeadSheetSong[]): Promise<void> {
-  const envelope: SongbookEnvelope = { version: SONGBOOK_SCHEMA_VERSION, songs };
-  if (isIndexedDbAvailable()) await set(SONGBOOK_STORAGE_KEY, envelope);
-  else memoryStore.set(SONGBOOK_STORAGE_KEY, envelope);
+function readableSongs(rows: unknown[]) {
+  return rows.map(normalizeSongRecord).filter((song): song is LeadSheetSong => !!song);
+}
+
+/** Work on the raw rows in a single IndexedDB transaction. A second tab's
+ * save cannot overwrite a concurrent import. Leave unrelated legacy rows,
+ * including records this version cannot display, exactly as received. */
+async function changeRows(change: (rows: unknown[]) => unknown[]): Promise<unknown[]> {
+  let rows: unknown[] = [];
+  const apply = (stored: unknown): SongbookEnvelope => {
+    rows = change(storedRows(stored));
+    return {
+      ...(isRecord(stored) && !Array.isArray(stored) ? stored : {}),
+      version: SONGBOOK_SCHEMA_VERSION,
+      songs: rows,
+    };
+  };
+  if (isIndexedDbAvailable()) await update<unknown>(SONGBOOK_STORAGE_KEY, apply);
+  else memoryStore.set(SONGBOOK_STORAGE_KEY, apply(memoryStore.get(SONGBOOK_STORAGE_KEY)));
+  return rows;
+}
+
+function rowId(row: unknown) {
+  return isRecord(row) && typeof row.id === "string" ? row.id : undefined;
 }
 
 function isIndexedDbAvailable(): boolean {
@@ -122,12 +141,10 @@ function isIndexedDbAvailable(): boolean {
  * Fetch all saved lead sheets from IndexedDB or memory fallback
  */
 export async function getSongs(): Promise<LeadSheetSong[]> {
-  try {
-    return await readStoredSongs();
-  } catch (err) {
-    console.warn("Error reading songs from IndexedDB:", err);
-  }
-  return [];
+  const stored = isIndexedDbAvailable()
+    ? await get<unknown>(SONGBOOK_STORAGE_KEY)
+    : memoryStore.get(SONGBOOK_STORAGE_KEY);
+  return readableSongs(storedRows(stored));
 }
 
 /**
@@ -141,57 +158,52 @@ export async function getSong(id: string): Promise<LeadSheetSong | undefined> {
 /**
  * Save or update a song in IndexedDB
  */
-export async function saveSong(song: LeadSheetSong): Promise<void> {
-  const songs = await getSongs();
-  const index = songs.findIndex((s) => s.id === song.id);
-  const updatedSong: LeadSheetSong = {
+export async function saveSong(song: LeadSheetSong): Promise<LeadSheetSong[]> {
+  const updated = normalizeSongRecord({
     ...song,
     updatedAt: Date.now(),
     createdAt: song.createdAt || Date.now(),
-  };
-
-  let newSongs: LeadSheetSong[];
-  if (index >= 0) {
-    newSongs = [...songs];
-    newSongs[index] = updatedSong;
-  } else {
-    newSongs = [updatedSong, ...songs];
-  }
-
-  await writeSongs(newSongs);
+  });
+  if (!updated) throw new Error("This sheet could not be saved. Check the source and try again.");
+  const result = await changeRows((rows) => {
+    const index = rows.findIndex((row) => rowId(row) === song.id);
+    if (index < 0) return [updated, ...rows];
+    const next = rows.slice();
+    next[index] = updated;
+    return next;
+  });
+  return readableSongs(result);
 }
 
-/**
- * Delete a song by ID from IndexedDB
- */
-export async function deleteSong(id: string): Promise<void> {
-  const songs = await getSongs();
-  const deleted = songs.find((song) => song.id === id);
-  const filtered = songs.filter((s) => s.id !== id);
-
-  await writeSongs(filtered);
-  if (deleted?.score?.source.kind === "photo" && deleted.score.source.assetId) {
-    await deleteScoreAsset(deleted.score.source.assetId);
-  }
+/** Remove only the selected entry and any image with no remaining owner. */
+export async function deleteSong(id: string): Promise<LeadSheetSong[]> {
+  let assetId: string | undefined;
+  const rows = await changeRows((rows) => {
+    const source = normalizeSongRecord(rows.find((row) => rowId(row) === id))?.score?.source;
+    if (source?.kind === "photo") assetId = source.assetId;
+    return rows.filter((row) => rowId(row) !== id);
+  });
+  const shared = assetId && rows.some((row) =>
+    isRecord(row) && isRecord(row.score) &&
+    isRecord(row.score.source) && row.score.source.assetId === assetId
+  );
+  if (assetId && !shared) await deleteScoreAsset(assetId);
   await deleteScoreDerivedCaches(id);
+  return readableSongs(rows);
 }
 
-/**
- * Initialize built-in presets into IndexedDB if empty or force=true
- */
+/** Add the bundled presets only to an empty book or by explicit request. */
 export async function initPresets(force = false): Promise<LeadSheetSong[]> {
-  const currentSongs = await getSongs();
-  if (currentSongs.length > 0 && !force) {
-    return currentSongs;
+  if (!force) {
+    const songs = await getSongs();
+    if (songs.length) return songs;
   }
-
-  const merged = force
-    ? [...PRESET_SONGS, ...currentSongs.filter((s) => !s.id.startsWith("preset_"))]
-    : [...PRESET_SONGS];
-
-  await writeSongs(merged);
-
-  return merged;
+  const presetIds = new Set(PRESET_SONGS.map((song) => song.id));
+  const rows = await changeRows((rows) => {
+    if (rows.length && !force) return rows;
+    return [...PRESET_SONGS, ...rows.filter((row) => !presetIds.has(rowId(row) ?? ""))];
+  });
+  return readableSongs(rows);
 }
 
 /**
@@ -239,21 +251,20 @@ export async function importSongbook(
     throw new Error(`Invalid songbook JSON: ${invalid.length} malformed record(s) rejected.`);
   }
 
-  let finalSongs: LeadSheetSong[];
-  if (mode === "replace") {
-    finalSongs = incomingSongs;
-  } else {
-    const existing = await getSongs();
-    const existingMap = new Map(existing.map((s) => [s.id, s]));
+  const result = await changeRows((rows) => {
+    if (mode === "replace") return incomingSongs;
+    const merged = rows.slice();
+    const positions = new Map(rows.map((row, i) => [rowId(row), i]));
     for (const song of incomingSongs) {
-      existingMap.set(song.id, song);
+      const index = positions.get(song.id);
+      if (index === undefined) {
+        positions.set(song.id, merged.length);
+        merged.push(song);
+      } else merged[index] = song;
     }
-    finalSongs = Array.from(existingMap.values());
-  }
-
-  await writeSongs(finalSongs);
-
-  return finalSongs;
+    return merged;
+  });
+  return readableSongs(result);
 }
 
 /**

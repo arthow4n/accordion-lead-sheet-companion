@@ -3,7 +3,7 @@
   "fixtures": [
     {
       "id": "bridge-study-v1",
-      "path": "bridge.musicxml",
+      "path": "../../../src/assets/bridge.musicxml",
       "sha256": "771cdd8801e8dd51317e171f462063d3666345e6576a1301153465bf6ff82023",
       "work": "Bridge study, original 12-bar single-staff sight-reading exercise",
       "method": "Authored in MusicXML 3.1 with Node 24.22.3. OSMD 2.2.0 SVG, built-in notation glyphs and browser serif. No model used.",

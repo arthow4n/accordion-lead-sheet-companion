@@ -8,10 +8,13 @@ import {
 
 export interface UpdateToastProps {
   forceShow?: boolean;
+  defer?: boolean;
   onUpdate?: () => void;
 }
 
-export const UpdateToast: React.FC<UpdateToastProps> = ({ forceShow = false, onUpdate }) => {
+export const UpdateToast: React.FC<UpdateToastProps> = (
+  { forceShow = false, onUpdate, defer = false },
+) => {
   const [show, setShow] = useState<boolean>(forceShow || getIsUpdateAvailable());
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
 
@@ -38,7 +41,7 @@ export const UpdateToast: React.FC<UpdateToastProps> = ({ forceShow = false, onU
     };
   }, [forceShow]);
 
-  if (!show) return null;
+  if (!show || defer) return null;
 
   const handleApplyUpdate = () => {
     setIsUpdating(true);
@@ -78,17 +81,17 @@ export const UpdateToast: React.FC<UpdateToastProps> = ({ forceShow = false, onU
           type="button"
           onClick={handleApplyUpdate}
           disabled={isUpdating}
-          className="min-h-[34px] px-3 py-1 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-zinc-950 font-black text-xs font-mono rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+          className="min-h-[44px] px-3 py-1 bg-blue-500 hover:bg-blue-400 active:bg-blue-600 text-zinc-950 font-black text-xs font-mono rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
           aria-label="Reload and Apply Update"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? "animate-spin" : ""}`} />
-          <span>{isUpdating ? "Updating..." : "Update 🚀"}</span>
+          <span>{isUpdating ? "Updating..." : "Update"}</span>
         </button>
 
         <button
           type="button"
           onClick={handleDismiss}
-          className="p-1.5 rounded-lg bg-blue-900/50 hover:bg-blue-800 text-blue-300 hover:text-white transition-all active:scale-95 cursor-pointer"
+          className="min-w-[44px] min-h-[44px] flex justify-center items-center p-1.5 rounded-lg bg-blue-900/50 hover:bg-blue-800 text-blue-300 hover:text-white transition-all active:scale-95 cursor-pointer"
           aria-label="Dismiss Update Toast"
         >
           <X className="w-3.5 h-3.5" />

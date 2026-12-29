@@ -1,301 +1,286 @@
-import React, { useMemo, useState } from "react";
-import {
-  Download,
-  FilePlus,
-  GitCommit,
-  Music,
-  RotateCcw,
-  Search,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Download, FilePlus, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import type { LeadSheetSong } from "../types/index.ts";
 import { COMMIT_HASH, COMMIT_URL } from "../version.ts";
 
+type Action = () => void | Promise<void>;
 export interface SongbookDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   songs: LeadSheetSong[];
   activeSongId?: string;
   onSelectSong: (song: LeadSheetSong) => void;
-  onDeleteSong: (id: string) => void;
-  onResetPresets: () => void;
-  onExportSongbook: () => void;
-  onImportSongbook: (json: string) => void;
+  onDeleteSong: (id: string) => void | Promise<void>;
+  onResetPresets: Action;
+  onExportSongbook: Action;
+  onImportSongbook: (json: string) => void | Promise<void>;
   onNewSong: () => void;
 }
 
-export const SongbookDrawer: React.FC<SongbookDrawerProps> = ({
-  isOpen,
-  onClose,
-  songs,
-  activeSongId,
-  onSelectSong,
-  onDeleteSong,
-  onResetPresets,
-  onExportSongbook,
-  onImportSongbook,
-  onNewSong,
-}) => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [importJsonText, setImportJsonText] = useState("");
-  const [showImportInput, setShowImportInput] = useState(false);
+function sourceSummary(song: LeadSheetSong) {
+  if (!song.score) {
+    return [
+      song.artist,
+      song.originalKey && "Key " + song.originalKey,
+      (song.capoFret ?? song.capo) ? "Capo " + (song.capoFret ?? song.capo) : "",
+    ].filter(Boolean).join(" · ") || "Chords & lyrics";
+  }
+  const score = song.score;
+  const source = score.source.kind === "photo" ? "Photo" : "MusicXML";
+  const count = new Set(score.issues.map((i) => i.measureId).filter(Boolean)).size;
+  return [source, score.measures.length + " bars", count && count + " to check"].filter(Boolean)
+    .join(" · ");
+}
 
-  const filteredSongs = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return songs;
-    return songs.filter((s) =>
-      (s.title || "").toLowerCase().includes(q) ||
-      (s.artist || "").toLowerCase().includes(q)
+export function SongbookDrawer(props: SongbookDrawerProps) {
+  return props.isOpen ? <Songbook {...props} /> : null;
+}
+
+function Songbook(
+  {
+    songs,
+    activeSongId,
+    onClose,
+    onSelectSong,
+    onDeleteSong,
+    onResetPresets,
+    onExportSongbook,
+    onImportSongbook,
+    onNewSong,
+  }: SongbookDrawerProps,
+) {
+  const [query, setQuery] = useState("");
+  const [confirm, setConfirm] = useState<string>();
+  const [restore, setRestore] = useState(false);
+  const [raw, setRaw] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const filtered = useMemo(() => {
+    const key = query.toLocaleLowerCase().trim();
+    return songs.filter((song) =>
+      (song.title + " " + (song.artist ?? "")).toLocaleLowerCase().includes(key)
     );
-  }, [songs, searchQuery]);
-
-  if (!isOpen) return null;
-
-  const handleImportSubmit = () => {
-    if (!importJsonText.trim()) return;
+  }, [query, songs]);
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal?.();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      el?.close?.();
+      document.body.style.overflow = previous;
+    };
+  }, []);
+  const run = async (action: Action, success: string) => {
+    if (busy) return;
+    setBusy(true);
+    setFeedback("");
     try {
-      onImportSongbook(importJsonText.trim());
-      setImportJsonText("");
-      setShowImportInput(false);
+      await action();
+      setFeedback(success);
+      setConfirm(undefined);
+      setRestore(false);
     } catch (err) {
-      alert(`Import error: ${err instanceof Error ? err.message : "Invalid JSON"}`);
+      setFeedback(err instanceof Error ? err.message : "Couldn’t update your songbook.");
+    } finally {
+      setBusy(false);
     }
   };
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs transition-opacity">
-      {/* Backdrop */}
-      <div
-        className="flex-1"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Slide-Over Panel */}
-      <div className="relative w-full max-w-md bg-zinc-950 border-l border-zinc-800 shadow-2xl flex flex-col h-full overflow-hidden">
-        {/* Drawer Header */}
-        <header className="p-4 border-b border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Music className="w-5 h-5 text-blue-400" />
-            <h2 className="text-base font-bold text-white tracking-tight">
-              Offline Songbook
-            </h2>
-            <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 text-xs font-mono">
-              {songs.length}
-            </span>
-          </div>
-
+    <dialog
+      ref={dialog}
+      aria-label="Offline Songbook"
+      className="fixed inset-y-0 right-0 left-auto w-full max-w-md h-dvh max-h-dvh bg-zinc-950 text-zinc-100 backdrop:bg-black/70"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex flex-col h-full">
+        <header className="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-3 py-2">
+          <BookOpen className="text-amber-300" size={20} />
+          <h2 className="flex-1 text-lg font-bold">
+            Songbook <span className="text-sm text-zinc-400">{songs.length}</span>
+          </h2>
           <button
             type="button"
+            className="tool-square"
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-all cursor-pointer"
             aria-label="Close Songbook"
           >
-            <X className="w-5 h-5" />
+            <X size={20} />
           </button>
         </header>
-
-        {/* Search Bar */}
-        <div className="p-3 border-b border-zinc-800/80">
-          <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search title or artist..."
-              className="w-full pl-9 pr-4 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-xs text-zinc-100 placeholder-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-
-        {/* Action Toolbar */}
-        <div className="px-3 py-2 border-b border-zinc-800/80 flex items-center justify-between gap-1 text-xs">
-          <button
-            type="button"
-            onClick={onNewSong}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-all cursor-pointer"
-          >
-            <FilePlus className="w-3.5 h-3.5" />
-            <span>New Song</span>
+        <div className="px-3 py-3 flex gap-2">
+          <input
+            aria-label="Search songbook"
+            type="search"
+            value={query}
+            className="music-field flex-1"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setConfirm(undefined);
+            }}
+            placeholder="Title or artist"
+          />
+          <button type="button" className="main-action" onClick={onNewSong}>
+            <FilePlus size={18} />Add
           </button>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setShowImportInput((v) => !v)}
-              className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-all cursor-pointer"
-              title="Import JSON"
-            >
-              <Upload className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onExportSongbook}
-              className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-all cursor-pointer"
-              title="Export JSON"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={onResetPresets}
-              className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-all cursor-pointer"
-              title="Restore Built-in Presets"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
-
-        {/* Optional JSON Import input box */}
-        {showImportInput && (
-          <div className="p-3 bg-zinc-900/90 border-b border-zinc-800">
-            <textarea
-              value={importJsonText}
-              onChange={(e) => setImportJsonText(e.target.value)}
-              placeholder="Paste songbook JSON here..."
-              rows={3}
-              className="w-full p-2 bg-zinc-950 border border-zinc-800 rounded text-xs font-mono text-zinc-200 placeholder-zinc-500 mb-2 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
-            />
-            <div className="flex justify-end gap-2">
+        {feedback && <p role="status" className="px-4 pb-2 text-sm text-amber-200">{feedback}</p>}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">
+          {!filtered.length && (
+            <p className="py-4 text-zinc-300 text-center">
+              {query ? "No matching sheets." : "Add your first sheet."}
+            </p>
+          )}
+          {filtered.map((song) => (
+            <div
+              key={song.id}
+              className={"flex items-center px-2 py-1 border-b border-zinc-800 " +
+                (song.id === activeSongId ? "rounded-xl bg-zinc-900 text-amber-200" : "")}
+            >
               <button
                 type="button"
-                onClick={() => setShowImportInput(false)}
-                className="px-2 py-1 rounded bg-zinc-800 text-zinc-400 text-xs hover:text-white"
+                className="min-w-0 flex-1 py-2 pr-2 text-left cursor-pointer"
+                aria-current={song.id === activeSongId ? "true" : undefined}
+                onClick={() => {
+                  onSelectSong(song);
+                  onClose();
+                }}
               >
-                Cancel
+                <span className="block font-semibold truncate">
+                  {song.title || "Untitled sheet"}
+                </span>
+                <span className="block truncate text-sm text-zinc-400">{sourceSummary(song)}</span>
               </button>
-              <button
-                type="button"
-                onClick={handleImportSubmit}
-                className="px-2 py-1 rounded bg-blue-600 text-white text-xs font-semibold hover:bg-blue-500"
-              >
-                Apply Import
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Song List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
-          {filteredSongs.length === 0
-            ? (
-              <div className="p-8 text-center text-zinc-500 text-xs">
-                No songs match your search.
-              </div>
-            )
-            : (
-              filteredSongs.map((song) => {
-                const isActive = song.id === activeSongId;
-                const isConfirming = deleteConfirmId === song.id;
-
-                return (
-                  <div
-                    key={song.id}
-                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                      isActive
-                        ? "bg-blue-950/40 border-blue-600/80 shadow-xs"
-                        : "bg-zinc-900/60 hover:bg-zinc-900 border-zinc-800/80"
-                    }`}
-                  >
-                    {/* Song Details Button */}
+              {confirm === song.id
+                ? (
+                  <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        onSelectSong(song);
-                        onClose();
-                      }}
-                      className="flex-1 text-left min-w-0 pr-2 cursor-pointer"
+                      disabled={busy}
+                      className="tool-button bg-rose-950 text-rose-200"
+                      onClick={() => void run(() => onDeleteSong(song.id), "Sheet deleted.")}
                     >
-                      <div className="flex items-center gap-2">
-                        <h3
-                          className={`text-xs font-bold truncate ${
-                            isActive ? "text-blue-300" : "text-zinc-100"
-                          }`}
-                        >
-                          {song.title || "Untitled Song"}
-                        </h3>
-                        {song.id.startsWith("preset_") && (
-                          <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 text-[10px] font-mono">
-                            Preset
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono mt-0.5">
-                        {song.artist && <span className="font-sans truncate">{song.artist}</span>}
-                        {song.artist && <span>•</span>}
-                        <span>Capo {song.capoFret ?? song.capo ?? 0}</span>
-                        {song.originalKey && <span>• {song.originalKey}</span>}
-                        {song.youtubeUrl && (
-                          <span
-                            className="text-red-400 font-bold"
-                            title={`Linked to: ${song.youtubeUrl}`}
-                          >
-                            • ▶ YT
-                          </span>
-                        )}
-                      </div>
+                      Delete
                     </button>
-
-                    {/* Delete Button / Confirmation */}
-                    <div className="flex items-center">
-                      {isConfirming
-                        ? (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDeleteSong(song.id);
-                                setDeleteConfirmId(null);
-                              }}
-                              className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold"
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteConfirmId(null)}
-                              className="px-2 py-1 rounded bg-zinc-800 text-zinc-400 hover:text-white text-[10px]"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        )
-                        : (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirmId(song.id)}
-                            className="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition-colors cursor-pointer"
-                            title="Delete Song"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                    </div>
+                    <button
+                      type="button"
+                      className="tool-square"
+                      aria-label="Keep sheet"
+                      onClick={() => setConfirm(undefined)}
+                    >
+                      <X size={18} />
+                    </button>
                   </div>
-                );
-              })
-            )}
+                )
+                : (
+                  <button
+                    type="button"
+                    title="Delete Song"
+                    aria-label={"Delete " + song.title}
+                    className="tool-square border-0 bg-transparent text-zinc-400"
+                    onClick={() => setConfirm(song.id)}
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                )}
+            </div>
+          ))}
         </div>
-        {/* Drawer Footer with Commit Version */}
-        <div className="p-3 border-t border-zinc-800/80 bg-zinc-950/80 flex items-center justify-between text-[11px] text-zinc-500 font-mono">
-          <span className="text-zinc-500">Build</span>
-          <a
-            href={COMMIT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 text-blue-400 hover:text-blue-300 hover:underline transition-colors"
-            title={`View commit ${COMMIT_HASH} on GitHub`}
-          >
-            <GitCommit className="w-3.5 h-3.5" />
-            <span>{COMMIT_HASH}</span>
-          </a>
-        </div>
+        <details className="shrink-0 max-h-[58dvh] overflow-y-auto border-t border-zinc-700 bg-zinc-900/80 p-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
+          <summary className="py-3 text-sm text-zinc-200 cursor-pointer">
+            Back up or restore songbook
+          </summary>
+          <div className="space-y-3 pb-1 text-sm">
+            <p className="text-zinc-300">
+              Backups include scores and corrections. Original photos stay on this device. Matching
+              IDs will be replaced on import.
+            </p>
+            <div className="flex gap-2 flex-wrap">
+              <button
+                type="button"
+                title="Export JSON"
+                className="tool-button"
+                disabled={busy}
+                onClick={() => void run(onExportSongbook, "Backup download started.")}
+              >
+                <Download size={17} />Export JSON
+              </button>
+              <label className="tool-button">
+                <Upload size={17} />Open JSON
+                <input
+                  aria-label="Choose songbook backup"
+                  className="sr-only"
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (file.size > 10 * 1024 * 1024) {
+                      setFeedback("Choose a backup up to 10 MiB.");
+                      return;
+                    }
+                    try {
+                      setRaw(await file.text());
+                    } catch {
+                      setFeedback("Couldn’t read this file.");
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              aria-label="Songbook JSON"
+              className="music-field font-mono"
+              rows={2}
+              value={raw}
+              placeholder="Or paste a JSON backup"
+              onChange={(e) => setRaw(e.target.value)}
+            />
+            <button
+              type="button"
+              className="main-action w-full"
+              disabled={busy || !raw.trim()}
+              onClick={() =>
+                void run(async () => {
+                  await onImportSongbook(raw);
+                  setRaw("");
+                  setQuery("");
+                }, "Backup imported.")}
+            >
+              Import JSON
+            </button>
+            <button
+              type="button"
+              className="tray-link"
+              disabled={busy}
+              title="Restore Built-in Presets"
+              onClick={() => {
+                if (restore) void run(onResetPresets, "Presets restored.");
+                else setRestore(true);
+              }}
+            >
+              <RotateCcw size={16} />
+              {restore ? "Confirm replacing built-in presets" : "Restore built-in presets"}
+            </button>
+            <a
+              className="block text-zinc-400"
+              href={COMMIT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Build {COMMIT_HASH}
+            </a>
+          </div>
+        </details>
       </div>
-    </div>
+    </dialog>
   );
-};
+}

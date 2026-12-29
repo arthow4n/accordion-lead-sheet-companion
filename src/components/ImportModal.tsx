@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BookOpen,
   Camera,
   ChevronRight,
   Clipboard,
@@ -9,9 +10,11 @@ import {
   Keyboard,
   Link2,
   Loader2,
+  Play,
   Search,
   X,
 } from "lucide-react";
+import exercise from "../assets/bridge.musicxml?raw";
 import type { LeadSheetLine, LeadSheetSong, TabImportResponse } from "../types/index.ts";
 import { ALLOWED_SCAN_IMAGE_MIME_TYPES, MAX_SCAN_IMAGE_SIZE_BYTES } from "../types/scan.ts";
 import { parseLeadSheetText } from "../lib/parser/tokenizer.ts";
@@ -23,6 +26,8 @@ import { ChordLookup } from "./ImportExtras.tsx";
 
 export interface ImportModalProps {
   isOpen: boolean;
+  onOpenSongs?: () => void;
+  storageWarning?: boolean;
   onClose: () => void;
   onSaveSong: (song: LeadSheetSong) => void | Promise<void>;
   onLookupChord?: (chord: string) => void;
@@ -57,7 +62,9 @@ export function ImportModal(props: ImportModalProps) {
 }
 
 /** One source at a time. Unmounting discards this session and its requests. */
-function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: ImportModalProps) {
+function ImportSession(
+  { onClose, onSaveSong, onLookupChord, onPreview, onOpenSongs, storageWarning }: ImportModalProps,
+) {
   const [step, setStep] = useState<Step>("start");
   const [file, setFile] = useState<File>();
   const [text, setText] = useState("");
@@ -195,6 +202,15 @@ function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: Import
       setTitle(name);
     });
   };
+  const practice = () =>
+    run(async (signal) => {
+      const { parseMusicXml } = await import("../lib/score/musicxml.ts");
+      if (signal.aborted || !onPreview) return;
+      const result = parseMusicXml(exercise);
+      if (!result.document) throw new Error("Could not open the practice sheet.");
+      onPreview(scoreSong(result.document, "Bridge study"));
+      onClose();
+    });
   const parsed = useMemo(() => {
     if (step !== "text" || !text.trim()) return;
     try {
@@ -228,7 +244,7 @@ function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: Import
       aria-label="Add music"
       onCancel={(e) => {
         e.preventDefault();
-        if (step === "start") onClose();
+        if (step === "start") (onOpenSongs ?? onClose)();
         else back();
       }}
       className="music-dialog m-auto w-full max-w-xl max-h-none max-sm:h-dvh sm:rounded-2xl bg-zinc-950 text-zinc-100 backdrop:bg-black/80"
@@ -245,15 +261,31 @@ function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: Import
               <ArrowLeft size={20} />
             </button>
           )}
-          <h2 className="flex-1 text-xl tracking-tight font-bold">{stepTitle[step]}</h2>
-          <button
-            className="tool-square border-0 bg-transparent"
-            onClick={onClose}
-            aria-label="Close Import Modal"
-            type="button"
-          >
-            <X size={21} />
-          </button>
+          <h2 className="flex-1 text-xl tracking-tight font-bold">
+            {step === "start" && onOpenSongs ? "Accordion companion" : stepTitle[step]}
+          </h2>
+          {onOpenSongs && step === "start"
+            ? (
+              <button
+                type="button"
+                className="tool-button"
+                aria-label="Open Songbook"
+                onClick={onOpenSongs}
+              >
+                <BookOpen size={18} />Songs
+              </button>
+            )
+            : !onOpenSongs &&
+              (
+                <button
+                  className="tool-square border-0 bg-transparent"
+                  onClick={onClose}
+                  aria-label="Close Import Modal"
+                  type="button"
+                >
+                  <X size={21} />
+                </button>
+              )}
         </header>
         <input
           hidden
@@ -282,6 +314,14 @@ function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: Import
         />
         {step === "start" && (
           <div className="tray-body space-y-4">
+            {storageWarning && (
+              <p role="alert" className="text-amber-200">
+                Couldn’t open your songbook. Check browser storage before saving.
+              </p>
+            )}
+            {onOpenSongs && (
+              <h3 className="text-2xl tracking-tight font-bold">Start with your music</h3>
+            )}
             <p className="text-sm text-zinc-300">
               For printed music, fill the frame with one page. Include the chords above the staff.
             </p>
@@ -299,6 +339,16 @@ function ImportSession({ onClose, onSaveSong, onLookupChord, onPreview }: Import
                 <FileMusic />MusicXML / MXL
               </button>
             </div>
+            {onPreview && (
+              <button
+                type="button"
+                className="tool-button w-full text-amber-200"
+                onClick={practice}
+                disabled={working}
+              >
+                <Play size={16} />Try a 12-bar practice sheet
+              </button>
+            )}
             <div className="divide-y divide-zinc-800">
               <button className="source-row" onClick={() => loadText("")} type="button">
                 <Keyboard size={20} />Type chords or lyrics<ChevronRight />

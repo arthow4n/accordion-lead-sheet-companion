@@ -659,7 +659,7 @@ test("MusicXML parser caps timed events before domain conversion", () => {
 });
 
 test("A traditional MusicXML key without a mode keeps its fifths without naming a tonic", () => {
-  const xml = readFileSync(new URL("../fixtures/score/bridge.musicxml", import.meta.url), "utf8");
+  const xml = readFileSync(new URL("../../src/assets/bridge.musicxml", import.meta.url), "utf8");
   const { document: doc, issues } = parseMusicXml(xml);
   assertExists(doc);
   assertEquals(issues, []);

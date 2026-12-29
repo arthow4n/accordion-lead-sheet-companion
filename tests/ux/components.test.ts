@@ -1201,7 +1201,7 @@ test("UX-18: UpdateToast renders floating pill and manual update check works in 
   );
 
   assertEquals(toastHtml.includes("New Update Ready!"), true);
-  assertEquals(toastHtml.includes("Update 🚀"), true);
+  assertEquals(toastHtml.includes(">Update</span>"), true);
   assertEquals(toastHtml.includes("Reload and Apply Update"), true);
 
   // 2. LeadSheetReader renders Check for Update button in footer

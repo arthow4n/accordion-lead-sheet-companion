@@ -4,7 +4,7 @@ import { cropSize } from "../../src/lib/score/rectification.ts";
 import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 
 export async function renderBridge() {
-  const xml = await (await fetch("/tests/fixtures/score/bridge.musicxml")).text();
+  const xml = await (await fetch("/src/assets/bridge.musicxml")).text();
   const element = document.createElement("div");
   element.style.width = "940px";
   document.body.appendChild(element);

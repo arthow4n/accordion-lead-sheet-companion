@@ -411,7 +411,9 @@ export const LeadSheetReader: React.FC<LeadSheetReaderProps> = ({
   };
 
   // Manual update check feedback status
-  const [checkStatus, setCheckStatus] = useState<"idle" | "checking" | "up_to_date" | "ready">(
+  const [checkStatus, setCheckStatus] = useState<
+    "idle" | "checking" | "up_to_date" | "ready" | "unavailable"
+  >(
     "idle",
   );
 
@@ -458,7 +460,7 @@ export const LeadSheetReader: React.FC<LeadSheetReaderProps> = ({
     if (res.hasUpdate) {
       setCheckStatus("ready");
     } else {
-      setCheckStatus("up_to_date");
+      setCheckStatus(res.unavailable ? "unavailable" : "up_to_date");
       setTimeout(() => setCheckStatus("idle"), 3000);
     }
   };
@@ -841,7 +843,9 @@ export const LeadSheetReader: React.FC<LeadSheetReaderProps> = ({
                 : checkStatus === "up_to_date"
                 ? "✓ Up to date"
                 : checkStatus === "ready"
-                ? "🚀 Update Ready!"
+                ? "Update ready"
+                : checkStatus === "unavailable"
+                ? "Can’t check now"
                 : "Check for Update"}
             </span>
           </button>

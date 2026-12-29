@@ -6,6 +6,7 @@
 export interface UpdateCheckResult {
   hasUpdate: boolean;
   message: string;
+  unavailable?: boolean;
 }
 
 let updateAvailableListener: (() => void) | null = null;
@@ -21,62 +22,49 @@ export function initUpdateChecker(onUpdateAvailable: () => void): () => void {
     return () => {};
   }
 
-  const nav = globalThis.navigator;
-
-  const handleVisibilityChange = () => {
-    if (globalThis.document && globalThis.document.visibilityState === "visible") {
-      checkForAppUpdate();
-    }
-  };
-
-  const handleControllerChange = () => {
+  const workers = globalThis.navigator.serviceWorker;
+  let previous = workers.controller;
+  let active = true;
+  const cleanup: Array<() => void> = [];
+  const announce = () => {
+    if (!active) return;
     isUpdateAvailable = true;
-    if (updateAvailableListener) {
-      updateAvailableListener();
-    }
-    if (typeof globalThis.dispatchEvent === "function") {
-      globalThis.dispatchEvent(new Event("pwaUpdateAvailable"));
-    }
+    onUpdateAvailable();
+    globalThis.dispatchEvent?.(new Event("pwaUpdateAvailable"));
   };
-
-  if (typeof globalThis.document !== "undefined") {
-    globalThis.document.addEventListener("visibilitychange", handleVisibilityChange);
-  }
-
-  nav.serviceWorker.addEventListener("controllerchange", handleControllerChange);
-
-  // Check on initial load
-  nav.serviceWorker.getRegistration().then((reg) => {
-    if (!reg) return;
-
-    if (reg.waiting) {
-      isUpdateAvailable = true;
-      onUpdateAvailable();
-      return;
-    }
-
-    reg.addEventListener("updatefound", () => {
-      const newWorker = reg.installing;
-      if (!newWorker) return;
-
-      newWorker.addEventListener("statechange", () => {
-        if (newWorker.state === "installed" && nav.serviceWorker.controller) {
-          isUpdateAvailable = true;
-          onUpdateAvailable();
-          if (typeof globalThis.dispatchEvent === "function") {
-            globalThis.dispatchEvent(new Event("pwaUpdateAvailable"));
-          }
-        }
-      });
-    });
-  });
-
+  const visible = () => {
+    if (globalThis.document?.visibilityState === "visible") void checkForAppUpdate();
+  };
+  const changed = () => {
+    const old = previous;
+    previous = workers.controller;
+    // clientsClaim() after the very first install is not an update.
+    if (old && previous && previous !== old) announce();
+  };
+  const watch = (worker: ServiceWorker | null) => {
+    if (!worker || !workers.controller) return;
+    const state = () => {
+      if (worker.state === "installed") announce();
+    };
+    worker.addEventListener("statechange", state);
+    cleanup.push(() => worker.removeEventListener("statechange", state));
+  };
+  globalThis.document?.addEventListener("visibilitychange", visible);
+  workers.addEventListener("controllerchange", changed);
+  void workers.getRegistration().then((reg) => {
+    if (!active || !reg) return;
+    if (reg.waiting && workers.controller) announce();
+    watch(reg.installing);
+    const found = () => watch(reg.installing);
+    reg.addEventListener("updatefound", found);
+    cleanup.push(() => reg.removeEventListener("updatefound", found));
+  }).catch(() => {/* Manual checks can report unavailable storage. */});
   return () => {
-    if (typeof globalThis.document !== "undefined") {
-      globalThis.document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
-    nav.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
-    updateAvailableListener = null;
+    active = false;
+    for (const remove of cleanup) remove();
+    globalThis.document?.removeEventListener("visibilitychange", visible);
+    workers.removeEventListener("controllerchange", changed);
+    if (updateAvailableListener === onUpdateAvailable) updateAvailableListener = null;
   };
 }
 
@@ -85,13 +73,17 @@ export function initUpdateChecker(onUpdateAvailable: () => void): () => void {
  */
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   if (typeof globalThis.navigator === "undefined" || !("serviceWorker" in globalThis.navigator)) {
-    return { hasUpdate: false, message: "Service worker not supported in this environment" };
+    return {
+      unavailable: true,
+      hasUpdate: false,
+      message: "Service worker not supported in this environment",
+    };
   }
 
   try {
     const reg = await globalThis.navigator.serviceWorker.getRegistration();
-    if (!reg) {
-      return { hasUpdate: false, message: "No active service worker found" };
+    if (!reg || !globalThis.navigator.serviceWorker.controller) {
+      return { unavailable: true, hasUpdate: false, message: "No active service worker found" };
     }
 
     if (reg.waiting) {
@@ -102,10 +94,10 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
 
     await reg.update();
 
-    if (reg.installing || reg.waiting) {
+    if (reg.waiting) {
       isUpdateAvailable = true;
       if (updateAvailableListener) updateAvailableListener();
-      return { hasUpdate: true, message: "Update found and downloading" };
+      return { hasUpdate: true, message: "Update ready" };
     }
 
     return {
@@ -115,6 +107,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   } catch (err) {
     return {
       hasUpdate: false,
+      unavailable: true,
       message: `Update check failed: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
