@@ -80,7 +80,8 @@ export const CapoBar: React.FC<CapoBarProps> = ({
             aria-label="Import New Lead Sheet"
             onClick={onOpenImport}
           >
-            <Plus size={18} strokeWidth={2.5} /> Add
+            <Plus size={18} strokeWidth={2.5} />{" "}
+            <span className="hidden min-[340px]:inline">Add</span>
           </button>
         )}
       </div>

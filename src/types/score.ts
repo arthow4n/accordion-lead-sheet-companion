@@ -27,7 +27,8 @@ export interface SpelledPitch {
 
 export interface ScoreKeySignature {
   fifths: number;
-  mode: "major" | "minor";
+  /** MusicXML permits a circle-of-fifths signature with no named mode. */
+  mode: "major" | "minor" | "unspecified";
 }
 
 export interface ScoreTimeSignature {

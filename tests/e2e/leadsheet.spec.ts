@@ -297,7 +297,15 @@ test("E2E-03: MiniGripDrawer Bottom Sheet Interaction (Stradella Counter-Bass + 
   assertEquals(drawerHtml.includes("A_"), true);
 
   // CBA Treble section verification: A-C-F with standard grip 1-2-4
-  assertEquals(drawerHtml.includes("Right Hand CBA C-System Treble"), true);
+  assertEquals(drawerHtml.includes("aria-label=\"Show right hand\""), true);
+  const trebleHtml = renderToString(React.createElement(MiniGripDrawer, {
+    isOpen: true,
+    onClose: handleClose,
+    chord: chordDetail,
+    capo: 3,
+    viewMode: "cba",
+  }));
+  assertEquals(trebleHtml.includes("Right Hand CBA C-System Treble"), true);
   const cbaGrip = generateCbaGrip("F");
   assertExists(cbaGrip);
   assertEquals(cbaGrip.fingeringPattern, "1-2-4");

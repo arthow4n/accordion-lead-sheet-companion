@@ -94,14 +94,14 @@ export const CbaGrid: React.FC<CbaGridProps> = ({
         {/* Strategy D: Jam Fill Scale Header Tag */}
         {activeJamFills && (
           <span className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/60 text-cyan-300 text-[10px] sm:text-xs font-semibold">
-            🎨 {activeJamFills.scaleName}: [{activeJamFills.notes.join(", ")}]
+            {activeJamFills.scaleName}: [{activeJamFills.notes.join(", ")}]
           </span>
         )}
       </div>
 
       {/* Staggered Button Keyboard */}
-      <div className="overflow-x-auto pb-1 flex justify-center">
-        <div className="py-1 space-y-1.5">
+      <div className="overflow-x-auto pb-1 flex">
+        <div className="mx-auto py-1 space-y-1.5">
           {rows.map((rowInfo) => (
             <div
               key={`cba-row-${rowInfo.rowNumber}`}

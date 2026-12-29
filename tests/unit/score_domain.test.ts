@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { scoreKeyLabel, scorePitchLabel } from "../../src/lib/score/labels.ts";
+import { activeNoteIndex } from "../../src/components/PlayingBar.tsx";
+import { isPacedPhoto } from "../../src/hooks/useScorePlayback.ts";
 import { test } from "vitest";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { assertExists, assertRejects, assertThrows } from "../assertions.ts";
@@ -652,4 +656,32 @@ test("MusicXML parser caps timed events before domain conversion", () => {
   const result = parseMusicXml(xml);
   assertEquals(result.issues.some((item) => item.code === "event_limit"), true);
   assertEquals(result.document?.measures[0].melody.length, 10_000);
+});
+
+test("A traditional MusicXML key without a mode keeps its fifths without naming a tonic", () => {
+  const xml = readFileSync(new URL("../fixtures/score/bridge.musicxml", import.meta.url), "utf8");
+  const { document: doc, issues } = parseMusicXml(xml);
+  assertExists(doc);
+  assertEquals(issues, []);
+  assertEquals(doc.key, { fifths: 0, mode: "unspecified" });
+  assertEquals(scoreKeyLabel(doc.key, "auto"), undefined);
+  assertEquals(doc.measures.length, 12);
+  assertEquals(doc.measures.flatMap((m) => m.melody).length, 48);
+  assertEquals(doc.measures[1].harmonies[0].raw, "G/B");
+  assertEquals(doc.measures[9].harmonies[0].raw, "D/F#");
+  assertEquals(doc.measures[1].melody.map((n) => scorePitchLabel(n.pitch!, "sharps", -1)), [
+    "F#4",
+    "A#4",
+    "C#4",
+    "F#4",
+  ]);
+  assertEquals(isPacedPhoto(doc), false);
+  assertEquals(activeNoteIndex(doc.measures[0], 0.99), 0);
+  assertEquals(activeNoteIndex(doc.measures[0], 1), 1);
+  assertEquals(activeNoteIndex(doc.measures[0], 4), -1);
+  const excerpt = createMusicXmlExcerpt(xml, 1, 1);
+  assertExists(excerpt);
+  assertEquals(excerpt.includes("<fifths>0</fifths>"), true);
+  assertEquals(excerpt.includes("number=\"2\""), true);
+  assertEquals(excerpt.includes("number=\"3\""), false);
 });

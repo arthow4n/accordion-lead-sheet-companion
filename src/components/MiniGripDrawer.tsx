@@ -16,6 +16,7 @@ import {
   persistJamFills,
 } from "../lib/storage/urlState.ts";
 import { StradellaGrid } from "./StradellaGrid.tsx";
+import { leftHandAction } from "../lib/stradella/action.ts";
 import { CbaGrid } from "./CbaGrid.tsx";
 
 export interface MiniGripDrawerProps {
@@ -23,6 +24,7 @@ export interface MiniGripDrawerProps {
   onClose: () => void;
   chord: ChordDetail | string | null;
   capo?: number;
+  score?: boolean;
   viewMode?: ViewMode;
   accordionSize?: AccordionSize;
   noteSpelling?: NoteSpelling;
@@ -33,6 +35,7 @@ export const MiniGripDrawer: React.FC<MiniGripDrawerProps> = ({
   onClose,
   chord,
   capo = 0,
+  score = false,
   viewMode = "stradella",
   accordionSize = "120-bass",
   noteSpelling = "auto",
@@ -53,6 +56,15 @@ export const MiniGripDrawer: React.FC<MiniGripDrawerProps> = ({
     }
   }, []);
 
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const [side, setSide] = useState<"left" | "right">("left");
+  React.useLayoutEffect(() => {
+    if (!isOpen) return;
+    const target = dialog.current;
+    target?.showModal?.();
+    setSide("left");
+    return () => target?.close?.();
+  }, [isOpen]);
   if (!isOpen || !chord) return null;
 
   // If chord is a plain string, enrich it with current capo
@@ -68,15 +80,6 @@ export const MiniGripDrawer: React.FC<MiniGripDrawerProps> = ({
     : originalChordName;
   const isTransposed = originalChordName !== soundingChordName || capo > 0;
 
-  const handleBackdropClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onClose();
-  };
-
-  const handleContentClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-  };
-
   const handleToggleJamFills = (e: React.MouseEvent) => {
     e.stopPropagation();
     const next = !jamFills;
@@ -84,113 +87,114 @@ export const MiniGripDrawer: React.FC<MiniGripDrawerProps> = ({
     persistJamFills(next);
   };
 
+  const action = leftHandAction(chordDetail, noteSpelling);
+  const left = viewMode === "stradella" || viewMode === "dual" && side === "left";
+  const right = viewMode === "cba" || viewMode === "dual" && side === "right";
+  const unavailable = !chordDetail.soundingChord.root ||
+    chordDetail.soundingChord.quality === "unknown";
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-xs transition-opacity duration-200"
-      onClick={handleBackdropClick}
+    <dialog
+      ref={dialog}
+      aria-label="Chord buttons"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-x-0 bottom-0 top-auto mx-auto w-full max-w-2xl max-h-[35dvh] rounded-t-2xl bg-zinc-950 text-zinc-100 border-t border-zinc-700 overflow-y-auto overscroll-contain backdrop:bg-black/25"
     >
-      {/* Backdrop tap to close */}
-      <div
-        className="flex-1 w-full"
-        onClick={handleBackdropClick}
-        aria-hidden="true"
-      />
-
-      {/* Slide-Up Sheet */}
-      <div
-        className="relative w-full max-w-2xl mx-auto bg-zinc-950 border-t border-zinc-800 rounded-t-2xl shadow-2xl p-3 sm:p-4"
-        onClick={handleContentClick}
-      >
-        {/* Drag Handle Bar */}
-        <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-2" />
-
-        {/* Drawer Header */}
-        <div className="flex items-center justify-between pb-2 mb-2 border-b border-zinc-800">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight font-mono">
-              {originalChordName}
+      <div className="px-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+        <div className="sticky top-0 z-10 py-1 bg-zinc-950 flex items-center justify-between gap-1">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight leading-tight">
+              {soundingChordName}
+              {isTransposed && (
+                <span className="text-sm text-zinc-400 ml-1">
+                  from {originalChordName}
+                  {!score && " · Capo " + capo}
+                </span>
+              )}
             </h2>
-            {isTransposed && (
-              <span className="px-1.5 sm:px-2 py-0.5 rounded bg-blue-950/80 border border-blue-700/60 text-blue-300 text-[11px] sm:text-xs font-mono font-semibold">
-                Capo {capo} ➔ Sounding: {soundingChordName}
-              </span>
+            {!unavailable && left && (
+              <p className="text-sm text-sky-200 leading-tight">
+                {action.bass}
+                {action.button && (action.substitute ? " · Alt. " : " + ")}
+                {action.button}
+              </p>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 sm:p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-all active:scale-95 cursor-pointer"
-            aria-label="Close Grip Drawer"
-          >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
-        </div>
-
-        {/* Accordion Voicing Grids */}
-        <div className="space-y-2 sm:space-y-3">
-          {/* Stradella Left Hand Grid */}
-          {(viewMode === "stradella" || viewMode === "dual") && (
-            <div>
-              <div className="text-[11px] sm:text-xs font-bold text-zinc-400 mb-1 flex items-center gap-1.5">
-                <span>🪗</span>
-                <span>Left Hand Stradella Bass</span>
-              </div>
-              <StradellaGrid
-                stradella={chordDetail.stradella}
-                soundingChord={chordDetail.soundingChord}
-                accordionSize={accordionSize}
-                grooveType={groove}
-                noteSpelling={noteSpelling}
-              />
-            </div>
-          )}
-
-          {/* CBA Right Hand Grid */}
-          {(viewMode === "cba" || viewMode === "dual") && (
-            <div>
-              <div className="text-[11px] sm:text-xs font-bold text-zinc-400 mb-1.5 flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span>🔘</span>
-                  <span>Right Hand CBA C-System Treble</span>
-                </div>
-
-                {/* Jam Fills Toggle */}
+          <div className="flex items-center gap-1">
+            {viewMode === "dual" &&
+              (["left", "right"] as const).map((hand) => (
                 <button
                   type="button"
+                  className={"tool-square px-1 " +
+                    (side === hand ? "text-amber-200 border-amber-300" : "")}
+                  key={hand}
+                  aria-pressed={side === hand}
+                  aria-label={hand === "left" ? "Show left hand" : "Show right hand"}
+                  onClick={() => {
+                    setSide(hand);
+                    dialog.current?.scrollTo(0, 0);
+                  }}
+                >
+                  {hand === "left" ? "LH" : "RH"}
+                </button>
+              ))}
+            <button
+              type="button"
+              onClick={onClose}
+              className="tool-square"
+              aria-label="Close Grip Drawer"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+        {unavailable ? <p>Unrecognized chord. Check the symbol before playing.</p> : (
+          <>
+            {left && (
+              <section aria-label="Left Hand Stradella Bass">
+                {action.substitute && (
+                  <p className="text-sm text-amber-200">
+                    Optional substitute. Some notes differ from the printed chord.
+                  </p>
+                )}
+                <StradellaGrid
+                  className="grip-bass"
+                  stradella={chordDetail.stradella}
+                  soundingChord={chordDetail.soundingChord}
+                  accordionSize={accordionSize}
+                  grooveType={groove}
+                  noteSpelling={noteSpelling}
+                />
+              </section>
+            )}
+            {right && (
+              <section aria-label="Right Hand CBA C-System Treble">
+                <CbaGrid
+                  className="grip-treble"
+                  cba={chordDetail.cba || generateCanonicalRootGrip(chordDetail.soundingChord)}
+                  soundingChord={chordDetail.soundingChord}
+                  jamFillsEnabled={jamFills}
+                  noteSpelling={noteSpelling}
+                />
+                <button
+                  type="button"
+                  className={"tool-button mt-1 " + (jamFills ? "text-cyan-300" : "")}
                   onClick={handleToggleJamFills}
-                  className={`px-2 py-0.5 rounded text-xs font-mono font-bold transition-all cursor-pointer select-none active:scale-95 flex items-center gap-1.5 shadow-sm ${
-                    jamFills
-                      ? "bg-cyan-950/90 border border-cyan-500/80 text-cyan-300 ring-1 ring-cyan-400/50 shadow-cyan-900/30"
-                      : "bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
-                  }`}
-                  title={jamFills
-                    ? "Jam Fills ON (Displaying Pentatonic/Blues scale buttons on CBA grid)"
-                    : "Jam Fills OFF"}
                   aria-pressed={jamFills}
                 >
-                  <Sparkles
-                    className={`w-3.5 h-3.5 ${jamFills ? "text-cyan-400 fill-current" : ""}`}
-                  />
-                  <span>Fills</span>
+                  <Sparkles size={16} />Jam Fills · {jamFills ? "On" : "Off"}
                 </button>
-              </div>
-              <CbaGrid
-                cba={chordDetail.cba ||
-                  (chordDetail.soundingChord
-                    ? generateCanonicalRootGrip(chordDetail.soundingChord)
-                    : undefined)}
-                soundingChord={chordDetail.soundingChord}
-                jamFillsEnabled={jamFills}
-                noteSpelling={noteSpelling}
-              />
-            </div>
-          )}
-        </div>
+              </section>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </dialog>
   );
 };

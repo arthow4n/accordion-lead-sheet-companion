@@ -88,8 +88,24 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
     scoreHasBlockingIssues ||
       scoreRoute?.issues.some((issue) => issue.blocksGuidance && issue.severity === "error"),
   );
-  const scorePlayback = useScorePlayback(scoreGuidanceBlocked ? undefined : currentSong?.score);
-  const isScoreMode = Boolean(currentSong?.score);
+  const scorePlayback = useScorePlayback(
+    scoreGuidanceBlocked ? undefined : currentSong?.score,
+    currentSong.id,
+  );
+  const isPageOnly = currentSong.score?.source.kind === "photo" &&
+    currentSong.score.measures.length === 1 && !currentSong.score.measures[0].melody.length &&
+    !currentSong.score.measures[0].harmonies.length;
+  const isScoreMode = Boolean(currentSong?.score && !isPageOnly);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) {
+        autoScroll.stop();
+        scorePlayback.stop();
+      }
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [autoScroll.stop, scorePlayback.stop]);
 
   // Hardware Hook 3: Bluetooth Pedal Navigation
   usePedalNavigation({
@@ -237,6 +253,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
     <div className="flex flex-col min-h-screen bg-black text-zinc-100 selection:bg-blue-600 selection:text-white font-sans antialiased">
       {/* Sticky Top Capo & View Mode Bar */}
       <CapoBar
+        className={currentSong?.score ? "score-nav" : ""}
         capo={capo}
         onChangeCapo={setCapo}
         viewMode={viewMode}
@@ -280,6 +297,10 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
               }}
               selectedChord={activeChord}
               scorePerformanceIndex={scorePlayback.performanceIndex}
+              scoreOffset={scorePlayback.cursor?.offset}
+              scoreProgress={scorePlayback.progress}
+              onSeek={scorePlayback.seek}
+              onPause={pauseForOverlay}
               scoreIsPlaying={scorePlayback.isPlaying}
               scoreCountInBeats={scorePlayback.countInBeats}
               scoreLoopEnabled={scorePlayback.loopEnabled}
@@ -300,13 +321,28 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
         isPlaying={isScoreMode ? scorePlayback.isPlaying : autoScroll.isPlaying}
         isTouchPaused={isScoreMode ? scorePlayback.isTouchPaused : autoScroll.isTouchPaused}
         speed={isScoreMode ? scorePlayback.speed : autoScroll.speed}
-        onTogglePlay={isScoreMode ? scorePlayback.toggle : autoScroll.toggle}
+        onTogglePlay={isScoreMode
+          ? () => {
+            if (!scorePlayback.isPlaying) window.scrollTo(0, 0);
+            scorePlayback.toggle();
+          }
+          : autoScroll.toggle}
         onChangeSpeed={isScoreMode ? scorePlayback.setSpeed : autoScroll.setSpeed}
-        onScrollToTop={isScoreMode ? scorePlayback.reset : autoScroll.scrollToTop}
+        onScrollToTop={isScoreMode
+          ? () => {
+            scorePlayback.reset();
+            window.scrollTo(0, 0);
+          }
+          : autoScroll.scrollToTop}
         onScrollToBottom={autoScroll.scrollToBottom}
         fontSizeClass={fontSizeClass}
         onChangeFontSize={setFontSizeClass}
         mode={isScoreMode ? "score" : "scroll"}
+        onPrevious={scorePlayback.previousMeasure}
+        onNext={scorePlayback.nextMeasure}
+        hasPrevious={scorePlayback.performanceIndex > 0}
+        hasNext={scorePlayback.performanceIndex + 1 < (scoreRoute?.measures.length ?? 0)}
+        paced={isScoreMode && scorePlayback.paced}
         disabled={isScoreMode && scoreGuidanceBlocked}
       />
 
@@ -315,6 +351,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
         isOpen={Boolean(activeChord)}
         onClose={() => setActiveChord(null)}
         chord={activeChord}
+        score={!lookup && !!currentSong.score}
         capo={lookup ? 0 : capo}
         viewMode={lookup || viewMode === "guitar" ? "dual" : viewMode}
         accordionSize={accordionSize}

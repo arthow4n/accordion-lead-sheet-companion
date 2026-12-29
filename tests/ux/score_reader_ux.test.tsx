@@ -300,7 +300,7 @@ test("T1-DRAWER-05: Review queue renders non-blocking alongside score notation w
 
   // Both Score reader notation and Actionable Review Queue must be present in DOM simultaneously
   assertStringIncludes(html, "Score reader");
-  assertStringIncludes(html, "Actionable Review Queue (1 issue)");
+  assertStringIncludes(html, "Review 1 issue");
   assertStringIncludes(html, "Measure 1");
   assertStringIncludes(html, "Preview");
   assertStringIncludes(html, "Learn");
@@ -518,7 +518,7 @@ test("T3-UX-XFEAT-04: Non-blocking workflow allows immediate transition from rev
 
   // Playback is available immediately without blocking modal overlay
   assertStringIncludes(html, "Score reader");
-  assertStringIncludes(html, "Actionable Review Queue");
+  assertStringIncludes(html, "Review 1 issue");
   assertStringIncludes(html, "Measure 1");
   assertStringIncludes(html, "Preview");
   assertStringIncludes(html, "Learn");
@@ -563,8 +563,8 @@ test("T4-UX-SCENARIO-01: End-to-end UX flow: ImportModal open -> Score review qu
   );
 
   assertStringIncludes(readerHtml, "Score reader");
-  assertStringIncludes(readerHtml, "Actionable Review Queue (2 issues)");
-  assertStringIncludes(readerHtml, "Review Issues");
+  assertStringIncludes(readerHtml, "Review 2 issues");
+  assertStringIncludes(readerHtml, "to check");
 
   // Step 3: User resolves issues; review queue clears and playback begins
   const correctedDoc = {
@@ -589,7 +589,7 @@ test("T4-UX-SCENARIO-01: End-to-end UX flow: ImportModal open -> Score review qu
   );
 
   // Review queue disappears completely (0% occlusion) and reader is in clean performance state
-  assertEquals(clearedReaderHtml.includes("Actionable Review Queue"), false);
+  assertEquals(clearedReaderHtml.includes("to check"), false);
   assertStringIncludes(clearedReaderHtml, "Score reader");
   assertStringIncludes(clearedReaderHtml, "Measure 1");
   assertStringIncludes(clearedReaderHtml, "Measure 2");

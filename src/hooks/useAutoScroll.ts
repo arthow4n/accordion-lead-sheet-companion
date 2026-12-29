@@ -33,6 +33,7 @@ export function useAutoScroll({
   const speedRef = useRef(speed);
   const animationFrameId = useRef<number | null>(null);
   const lastTimestamp = useRef<number | null>(null);
+  const pendingPixels = useRef(0);
   const touchPauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -71,7 +72,11 @@ export function useAutoScroll({
     lastTimestamp.current = timestamp;
 
     const basePixelsPerSecond = 35;
-    const scrollAmount = basePixelsPerSecond * speedRef.current * deltaTime;
+    // Chrome rounds small scrollBy distances to device pixels. Accumulate
+    // fractions so a quiet practice pace still moves on 90/120 Hz screens.
+    pendingPixels.current += basePixelsPerSecond * speedRef.current * deltaTime;
+    const scrollAmount = Math.floor(pendingPixels.current);
+    pendingPixels.current -= scrollAmount;
 
     const target = getScrollElement();
     if (!target) return;
@@ -106,6 +111,7 @@ export function useAutoScroll({
     setIsTouchPaused(false);
     isPlayingRef.current = true;
     isTouchPausedRef.current = false;
+    pendingPixels.current = 0;
     lastTimestamp.current = null;
   }, []);
 
@@ -177,8 +183,12 @@ export function useAutoScroll({
       return;
     }
 
-    const handleUserInteraction = () => {
+    const handleUserInteraction = (event: Event) => {
       if (!isPlayingRef.current) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button,select,input,textarea,summary,a,footer")
+      ) return;
 
       setIsTouchPaused(true);
       isTouchPausedRef.current = true;

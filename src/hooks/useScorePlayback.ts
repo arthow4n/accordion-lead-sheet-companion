@@ -17,6 +17,9 @@ export interface ScorePlaybackReturn {
   toggle: () => void;
   nextMeasure: () => void;
   previousMeasure: () => void;
+  seek: (index: number) => void;
+  paced: boolean;
+  progress: number;
   toggleLoop: () => void;
   reset: () => void;
 }
@@ -71,14 +74,22 @@ export function getNextScorePlaybackIndex(
   return currentIndex + 1;
 }
 
+/** Untimed photo changes use a user-controlled page-turn interval. There is
+ * no implied beat count, tempo, or rhythm in this mode. */
+export function isPacedPhoto(document?: ScoreDocument) {
+  return document?.source.kind === "photo" && !document.time &&
+    document.measures.every((m) => m.untimedChords && !m.melody.length);
+}
+export const DEFAULT_BAR_SECONDS = 4;
+
 /** Musical-clock playback for score mode; classic lead sheets continue using useAutoScroll. */
-export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn {
+export function useScorePlayback(document?: ScoreDocument, songId?: string): ScorePlaybackReturn {
+  const paced = useMemo(() => isPacedPhoto(document), [document]);
   const route = useMemo(() => document ? expandPerformanceRoute(document) : null, [document]);
   const measures = useMemo(() => {
     if (!document || !route) return [];
-    return route.measures.map((ref) =>
-      document.measures.find((measure) => measure.id === ref.measureId)
-    )
+    const byId = new Map(document.measures.map((measure) => [measure.id, measure]));
+    return route.measures.map((ref) => byId.get(ref.measureId))
       .filter((measure): measure is ScoreMeasure => Boolean(measure));
   }, [document, route]);
   const lengths = useMemo(
@@ -100,7 +111,11 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
   const [isTouchPaused, setIsTouchPaused] = useState(false);
   const [countInBeats, setCountInBeats] = useState(0);
   const [loopRange, setLoopRange] = useState<{ start: number; end: number } | null>(null);
-  const [speed, setSpeed] = useState(1);
+  // A tempo multiplier and a photo turn interval are independent settings.
+  const [tempoSpeed, setTempoSpeed] = useState(1);
+  const [intervalSpeed, setIntervalSpeed] = useState(1);
+  const speed = paced ? intervalSpeed : tempoSpeed;
+  const setSpeed = paced ? setIntervalSpeed : setTempoSpeed;
   const [performanceIndex, setPerformanceIndex] = useState(0);
   const [offsetBeats, setOffsetBeats] = useState(0);
   const playingRef = useRef(false);
@@ -143,7 +158,10 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
 
   useEffect(() => {
     reset();
-  }, [document, reset]);
+  }, [songId, reset]);
+  useEffect(() => {
+    if (indexRef.current >= lengths.length) reset();
+  }, [lengths, reset]);
 
   const start = useCallback(() => {
     if (!route || route.measures.length === 0) return;
@@ -167,31 +185,35 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
     playingRef.current = true;
     pausedRef.current = false;
     const countInLength = indexRef.current === 0 && offsetRef.current === 0
-      ? getScoreCountInBeats(measures[0], document?.time)
+      ? paced ? 3 : getScoreCountInBeats(measures[0], document?.time)
       : 0;
     countInRef.current = countInLength;
     setCountInBeats(countInLength);
     setIsPlaying(true);
     setIsTouchPaused(false);
     lastTimestampRef.current = null;
-  }, [document?.time?.beats, lengths, loopRange, measures, route]);
+  }, [document?.time?.beats, lengths, loopRange, measures, route, paced]);
 
   const toggle = useCallback(() => {
     if (playingRef.current) stop();
     else start();
   }, [start, stop]);
 
-  const move = useCallback((delta: number) => {
+  const seek = useCallback((index: number) => {
     if (!route || route.measures.length === 0) return;
-    const next = Math.max(0, Math.min(route.measures.length - 1, indexRef.current + delta));
+    const next = Math.max(0, Math.min(route.measures.length - 1, index));
+    if (loopRange && (next < loopRange.start || next > loopRange.end)) setLoopRange(null);
+    countInRef.current = 0;
+    setCountInBeats(0);
+    lastTimestampRef.current = null;
     indexRef.current = next;
     offsetRef.current = 0;
     setPerformanceIndex(next);
     setOffsetBeats(0);
-  }, [route]);
+  }, [route, loopRange]);
 
-  const nextMeasure = useCallback(() => move(1), [move]);
-  const previousMeasure = useCallback(() => move(-1), [move]);
+  const nextMeasure = useCallback(() => seek(indexRef.current + 1), [seek]);
+  const previousMeasure = useCallback(() => seek(indexRef.current - 1), [seek]);
 
   const toggleLoop = useCallback(() => {
     if (!route || measures.length === 0) return;
@@ -216,9 +238,10 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
       lastTimestampRef.current = timestamp;
       if (countInRef.current > 0) {
         const tempo = getTempoAtOffset(document, rational(0));
-        const countInSeconds = countInRef.current * 60 / Math.max(1, tempo.bpm * speedRef.current);
+        const countRate = paced ? 1 : tempo.bpm / 60 * speedRef.current;
+        const countInSeconds = countInRef.current / countRate;
         if (deltaSeconds < countInSeconds) {
-          countInRef.current -= deltaSeconds * tempo.bpm / 60 * speedRef.current;
+          countInRef.current -= deltaSeconds * countRate;
           setCountInBeats(Math.max(1, Math.ceil(countInRef.current)));
           deltaSeconds = 0;
         } else {
@@ -237,10 +260,12 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
           document,
           rational(Math.round((writtenOffset + offsetRef.current) * 1_000), 1_000),
         );
-        const beatsAvailable = deltaSeconds * tempo.bpm / 60 * speedRef.current;
+        const rate = (paced ? lengths[index] / DEFAULT_BAR_SECONDS : tempo.bpm / 60) *
+          speedRef.current;
+        const beatsAvailable = deltaSeconds * rate;
         const remaining = Math.max(0, lengths[index] - offsetRef.current);
         if (remaining <= 0) {
-          if (measure.manualHold) {
+          if (measure.manualHold && !paced) {
             stop();
             indexRef.current = index;
             offsetRef.current = lengths[index];
@@ -260,9 +285,9 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
           offsetRef.current += beatsAvailable;
           deltaSeconds = 0;
         } else {
-          deltaSeconds -= remaining * 60 / Math.max(1, tempo.bpm * speedRef.current);
+          deltaSeconds -= remaining / rate;
           offsetRef.current = 0;
-          if (measure.manualHold) {
+          if (measure.manualHold && !paced) {
             // A fermata/manual hold is an explicit human-controlled stop at the measure boundary.
             // Keep the cursor on that measure so the player does not silently advance past it.
             stop();
@@ -280,7 +305,7 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
         }
       }
       setPerformanceIndex(indexRef.current);
-      setOffsetBeats(offsetRef.current);
+      setOffsetBeats(Math.floor(offsetRef.current * 40) / 40);
       if (playingRef.current && typeof requestAnimationFrame === "function") {
         frameRef.current = requestAnimationFrame(step);
       }
@@ -295,6 +320,7 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
     };
   }, [
     document,
+    paced,
     isPlaying,
     isTouchPaused,
     lengths,
@@ -307,8 +333,12 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
 
   useEffect(() => {
     if (typeof globalThis === "undefined") return;
-    const pause = () => {
+    const pause = (event: Event) => {
       if (!playingRef.current) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button,select,input,textarea,summary,a,footer")
+      ) return;
       pausedRef.current = true;
       setIsTouchPaused(true);
       if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
@@ -351,6 +381,9 @@ export function useScorePlayback(document?: ScoreDocument): ScorePlaybackReturn 
     toggle,
     nextMeasure,
     previousMeasure,
+    seek,
+    paced,
+    progress: Math.min(1, offsetBeats / (lengths[performanceIndex] || 1)),
     toggleLoop,
     reset,
   };

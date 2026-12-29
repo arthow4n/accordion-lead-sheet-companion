@@ -77,7 +77,7 @@ function isValidKey(value: unknown): boolean {
   const key = value as Record<string, unknown>;
   return typeof key.fifths === "number" && Number.isSafeInteger(key.fifths) &&
     key.fifths >= -7 && key.fifths <= 7 &&
-    (key.mode === "major" || key.mode === "minor");
+    (key.mode === "major" || key.mode === "minor" || key.mode === "unspecified");
 }
 
 function isValidTime(value: unknown): boolean {

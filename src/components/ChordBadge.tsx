@@ -37,39 +37,39 @@ export const BADGE_SIZE_MAP: Record<string, {
   dualMainFont: string;
 }> = {
   "text-sm": {
-    badgeFont: "text-xs",
+    badgeFont: "text-base",
     badgePad: "px-1.5 py-0.5",
-    minH: "min-h-6",
-    subFont: "text-[8px]",
-    dualMainFont: "text-[10px]",
-  },
-  "text-base": {
-    badgeFont: "text-xs sm:text-sm",
-    badgePad: "px-2 py-0.5 sm:py-1",
-    minH: "min-h-6 sm:min-h-7",
-    subFont: "text-[9px]",
-    dualMainFont: "text-[11px]",
-  },
-  "text-lg": {
-    badgeFont: "text-sm sm:text-base",
-    badgePad: "px-2.5 py-1",
-    minH: "min-h-6 sm:min-h-7",
-    subFont: "text-[10px]",
-    dualMainFont: "text-xs",
-  },
-  "text-xl": {
-    badgeFont: "text-base sm:text-lg",
-    badgePad: "px-3 py-1.5",
-    minH: "min-h-6 sm:min-h-8",
+    minH: "min-h-[44px]",
     subFont: "text-xs",
     dualMainFont: "text-sm",
   },
-  "text-2xl": {
-    badgeFont: "text-lg sm:text-xl",
-    badgePad: "px-3.5 py-2",
-    minH: "min-h-6 sm:min-h-9",
-    subFont: "text-sm",
+  "text-base": {
+    badgeFont: "text-lg",
+    badgePad: "px-2 py-0.5 sm:py-1",
+    minH: "min-h-[44px]",
+    subFont: "text-xs",
     dualMainFont: "text-base",
+  },
+  "text-lg": {
+    badgeFont: "text-xl",
+    badgePad: "px-2.5 py-1",
+    minH: "min-h-[44px]",
+    subFont: "text-sm",
+    dualMainFont: "text-lg",
+  },
+  "text-xl": {
+    badgeFont: "text-2xl",
+    badgePad: "px-3 py-1.5",
+    minH: "min-h-[48px]",
+    subFont: "text-base",
+    dualMainFont: "text-xl",
+  },
+  "text-2xl": {
+    badgeFont: "text-3xl",
+    badgePad: "px-3.5 py-2",
+    minH: "min-h-[52px]",
+    subFont: "text-lg",
+    dualMainFont: "text-2xl",
   },
 };
 
@@ -176,7 +176,7 @@ export const ChordBadge: React.FC<ChordBadgeProps> = ({
       <button
         type="button"
         onClick={handleClick}
-        className={`relative before:absolute before:-inset-2.5 before:content-[''] ${currentBadgeSize.minH} inline-flex items-center gap-1 ${currentBadgeSize.badgePad} rounded ${currentBadgeSize.badgeFont} font-mono font-bold tracking-tight transition-all cursor-pointer select-none active:scale-95 ${stringBadgeStyle} ${className}`}
+        className={`relative min-w-[44px] justify-center ${currentBadgeSize.minH} inline-flex items-center gap-1 ${currentBadgeSize.badgePad} rounded ${currentBadgeSize.badgeFont} font-mono font-bold tracking-tight transition-all cursor-pointer select-none active:scale-95 ${stringBadgeStyle} ${className}`}
       >
         {displayChord}
       </button>
@@ -291,7 +291,7 @@ export const ChordBadge: React.FC<ChordBadgeProps> = ({
       title={`${rawChordName} (Sounding: ${soundingChordName})${
         jamFills ? ` | Fills: ${jamFills.notes.join(" · ")}` : ""
       }${transitionDescription ? ` | ${transitionDescription}` : ""} - Tap for button diagram`}
-      className={`relative before:absolute before:-inset-2.5 before:content-[''] ${currentBadgeSize.minH} inline-flex items-center gap-1 ${currentBadgeSize.badgePad} rounded border ${currentBadgeSize.badgeFont} font-mono transition-all cursor-pointer select-none active:scale-95 ${badgeStyle} ${className}`}
+      className={`relative min-w-[44px] justify-center ${currentBadgeSize.minH} inline-flex items-center gap-1 ${currentBadgeSize.badgePad} rounded border ${currentBadgeSize.badgeFont} font-mono transition-all cursor-pointer select-none active:scale-95 ${badgeStyle} ${className}`}
     >
       {viewMode === "stradella" && (
         <span className="flex items-center gap-1">

@@ -29,12 +29,14 @@ import {
 export interface ScoreReviewQueueProps {
   document: ScoreDocument;
   onUpdateDocument: (updated: ScoreDocument) => void;
+  onInspect?: (measureId: string) => void;
   onRelinkPhoto?: (file: File) => Promise<void>;
 }
 
 export const ScoreReviewQueue: React.FC<ScoreReviewQueueProps> = ({
   document,
   onUpdateDocument,
+  onInspect,
   onRelinkPhoto: _onRelinkPhoto,
 }) => {
   const [session, setSession] = useState(() => new ScoreCorrectionSession(document));
@@ -50,10 +52,38 @@ export const ScoreReviewQueue: React.FC<ScoreReviewQueueProps> = ({
     setSession(new ScoreCorrectionSession(document));
   }, [document.title, document.measures.length]);
 
-  const actionableIssues = getActionableScoreIssues(session.document);
+  const actionableIssues = getActionableScoreIssues(onInspect ? document : session.document);
 
   if (actionableIssues.length === 0) {
     return null;
+  }
+
+  if (onInspect) {
+    return (
+      <details className="text-sm text-zinc-300 rounded-xl border border-zinc-800 p-2">
+        <summary className="py-3 cursor-pointer text-amber-200">
+          Review {actionableIssues.length} {actionableIssues.length === 1 ? "issue" : "issues"}
+        </summary>
+        {actionableIssues.map((issue, i) => {
+          const measure = document.measures.find((m) => m.id === issue.measureId);
+          return measure
+            ? (
+              <button
+                type="button"
+                className="w-full text-left min-h-[44px] py-2 px-1 border-t border-zinc-800 cursor-pointer"
+                key={i}
+                onClick={() => onInspect(measure.id)}
+              >
+                <span className="text-sky-300">
+                  Bar {measure.printedNumber ?? measure.writtenIndex + 1} ·
+                </span>
+                {issue.message}
+              </button>
+            )
+            : <p key={i} className="py-2">{issue.message}</p>;
+        })}
+      </details>
+    );
   }
 
   const handleApplyChange = (newDoc: ScoreDocument) => {

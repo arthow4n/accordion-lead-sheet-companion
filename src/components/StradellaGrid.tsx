@@ -92,11 +92,19 @@ export const StradellaGrid: React.FC<StradellaGridProps> = ({
     if (activeAnchorRef.current && scrollContainerRef.current) {
       const container = scrollContainerRef.current;
       const activeEl = activeAnchorRef.current;
-      const containerWidth = container.clientWidth;
-      const activeRect = activeEl.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-      container.scrollLeft += activeRect.left - containerRect.left -
-        (containerWidth - activeRect.width) / 2;
+      const center = () => {
+        const containerWidth = container.clientWidth;
+        if (!containerWidth) return;
+        const activeRect = activeEl.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+        container.scrollLeft += activeRect.left - containerRect.left -
+          (containerWidth - activeRect.width) / 2;
+      };
+      center();
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(center);
+      observer.observe(container);
+      return () => observer.disconnect();
     }
   }, [stradella, targetCol, accordionSize]);
 
@@ -124,9 +132,9 @@ export const StradellaGrid: React.FC<StradellaGridProps> = ({
 
       {/* Strategy C: Visual Rhythmic Pulse Ribbon */}
       {activeGroove && activeGroove.steps.length > 0 && (
-        <div className="mb-2 p-1.5 bg-zinc-950/90 rounded-lg border border-zinc-800 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono">
+        <div className="order-last mt-2 p-1.5 bg-zinc-950/90 rounded-lg border border-zinc-800 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-mono">
           <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-            🥁 {activeGroove.name} ({activeGroove.timeSignature}):
+            {activeGroove.name} ({activeGroove.timeSignature}):
           </span>
           <div className="flex items-center gap-1 shrink-0 overflow-x-auto">
             {activeGroove.steps.map((step, sIdx) => (

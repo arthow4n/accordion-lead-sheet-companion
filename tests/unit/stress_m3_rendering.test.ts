@@ -476,9 +476,9 @@ test("STRESS-MOBILE-05: ChordBadge touch targets (>= 44x44px) and stopPropagatio
 
     assertExists(badge);
     const cls = badge.props.className || "";
-    assertEquals(cls.includes("before:absolute"), true);
-    assertEquals(cls.includes("before:-inset-2.5"), true);
-    assertEquals(cls.includes("min-h-6"), true);
+    assertEquals(cls.includes("before:absolute"), false);
+    assertEquals(cls.includes("min-w-[44px]"), true);
+    assertEquals(cls.includes("min-h-[44px]"), true);
 
     badge.props.onClick?.(fakeEvent);
     assertEquals(stopped, true);

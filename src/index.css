@@ -80,3 +80,44 @@
   .source-row svg:last-child { @apply ml-auto size-4; }
   .music-dialog { max-width: min(36rem, 100vw); }
 }
+
+.score-paper {
+  display:block;
+  width:100%;
+  border-radius:.5rem;
+  object-fit:contain;
+  background:#fff;
+  overflow:hidden;
+}
+/* Keep the current staff and next change clear of both bars of controls.
+   On the shortest screens keep the next chord and prioritize the current print. */
+.now-notation {height:clamp(78px,calc(46dvh - 196px),214px);}
+.next-notation {height:clamp(60px,calc(45dvh - 221px),168px);}
+@media (max-width:639px) and (max-height:620px) {
+  .playing-pair:has([data-event]) .next-notation {display:none;}
+  .playing-bar {padding-bottom:4px;}
+}
+@media (min-width:540px) and (max-height:520px) {
+  .score-nav {padding-right:7rem;}
+  .score-sheet > header {margin-bottom:0;}
+  .score-sheet .sheet-title {min-height:0;}
+  .score-sheet .sheet-title > div {position:absolute;width:1px;height:1px;overflow:hidden;}
+  .score-sheet .sheet-title > button {position:fixed;top:.375rem;right:.5rem;z-index:31;}
+  .playing-pair {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .now-notation,.next-notation {height:clamp(58px,calc(100dvh - 300px),160px);}
+  .playing-bar {padding-bottom:2px;}
+}
+.grip-bass,.grip-treble {padding:.25rem;}
+.grip-bass > :first-child {display:none;}
+.grip-treble > :first-child {padding:.125rem .375rem;margin-bottom:.125rem;}
+.grip-bass [data-stradella-column] {
+  width:clamp(21px,3.55dvh,32px);
+  height:clamp(21px,3.55dvh,32px);
+}
+.grip-bass [data-stradella-row] {margin-bottom:3px;}
+.grip-treble .rounded-full {
+  width:clamp(23px,3.75dvh,32px);
+  height:clamp(23px,3.75dvh,32px);
+}
+
+html {scroll-padding:4.5rem 0 calc(5rem + env(safe-area-inset-bottom));}

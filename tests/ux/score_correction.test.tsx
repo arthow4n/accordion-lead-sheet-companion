@@ -91,7 +91,7 @@ test("UX-CORRECT-02: LeadSheetReader integrates ScoreReviewQueue alongside measu
   );
 
   assertStringIncludes(html, "Score reader");
-  assertStringIncludes(html, "Actionable Review Queue");
+  assertStringIncludes(html, "to check");
 });
 
 test("UX-CORRECT-03: ScoreReviewQueue interactive controls maintain >= 44x44px touch targets (HIGH-02)", () => {

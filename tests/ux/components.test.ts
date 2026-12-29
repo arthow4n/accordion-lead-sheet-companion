@@ -734,18 +734,18 @@ test("UX-08d: ChordBadge expands touch target >= 44x44px and isolates click even
   }) as unknown as MockReactElement;
 
   assertExists(badgeEl);
-  // Pseudo-element touch expansion classes
+  // Each control owns its actual hit area without overlapping the next one.
   const cls = badgeEl.props.className || "";
-  assertEquals(cls.includes("before:absolute"), true);
-  assertEquals(cls.includes("before:-inset-2.5"), true);
-  assertEquals(cls.includes("min-h-6"), true);
+  assertEquals(cls.includes("before:absolute"), false);
+  assertEquals(cls.includes("min-w-[44px]"), true);
+  assertEquals(cls.includes("min-h-[44px]"), true);
 
   badgeEl.props.onClick?.(fakeEvent);
   assertEquals(clicked, true);
   assertEquals(propagationStopped, true);
 });
 
-test("UX-08e: MiniGripDrawer uses natural height without vertical scrolling", () => {
+test("UX-08e: MiniGripDrawer leaves at least 65% of the score visible and keeps the diagrams accessible", () => {
   const chordDetail = enrichChord("Cmaj7", 0);
   const html = renderToStaticMarkup(
     React.createElement(MiniGripDrawer, {
@@ -759,9 +759,8 @@ test("UX-08e: MiniGripDrawer uses natural height without vertical scrolling", ()
   );
 
   assertExists(html);
-  // The keyboard drawer must size itself to its content without a height cap.
-  assertEquals(html.includes("max-h-"), false);
-  assertEquals(html.includes("overflow-y-auto"), false);
+  assertEquals(html.includes("max-h-[35dvh]"), true);
+  assertEquals(html.includes("overflow-y-auto"), true);
 });
 
 test("UX-CHORD-COVERAGE: bass-only voicings show no phantom Stradella chord or groove", () => {
@@ -993,8 +992,8 @@ test("UX-14: Font Size Scaling scales lyrics, ChordBadge, and CbaMiniCard dimens
       fontSizeClass: "text-xl",
     }),
   );
-  assertEquals(badgeSmall.includes("min-h-6"), true);
-  assertEquals(badgeLarge.includes("min-h-8"), true);
+  assertEquals(badgeSmall.includes("min-h-[44px]"), true);
+  assertEquals(badgeLarge.includes("min-h-[48px]"), true);
 });
 
 test("UX-15: View Mode URL query param & LocalStorage persistence", () => {

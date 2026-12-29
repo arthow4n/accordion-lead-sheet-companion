@@ -87,6 +87,9 @@ export async function createScoreRenderer(
   const module = await import("opensheetmusicdisplay");
   const display = new module.OpenSheetMusicDisplay(container, {
     backend: options.backend,
+    drawPartNames: false,
+    drawMeasureNumbers: false,
+    renderSingleHorizontalStaffline: options.strategy === "bounded-excerpt",
     drawTitle: options.drawTitle ?? false,
     drawSubtitle: options.drawSubtitle ?? false,
     autoResize: false,
@@ -94,7 +97,13 @@ export async function createScoreRenderer(
   return {
     strategy: options.strategy,
     load: async (xml: string) => {
-      await display.load(xml);
+      // OSMD treats some short strings as URLs. A DOM keeps notation local,
+      // including a one-bar excerpt without an XML declaration.
+      const doc = new DOMParser().parseFromString(xml, "application/xml");
+      if (doc.getElementsByTagName("parsererror").length) {
+        throw new Error("Invalid MusicXML excerpt.");
+      }
+      await display.load(doc);
     },
     render: () => display.render(),
     clear: () => display.clear(),

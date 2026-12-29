@@ -1,3 +1,5 @@
+import { leftHandAction } from "../../src/lib/stradella/action.ts";
+import { enrichChord } from "../../src/lib/parser/tokenizer.ts";
 import { expect, test } from "vitest";
 import { getPitchClass, parseChord } from "../../src/lib/capo/transposition.ts";
 import { getPitchClassAt } from "../../src/lib/cba/grid.ts";
@@ -108,4 +110,20 @@ test("Unknown, rootless and malformed symbols stay visible without invented C bu
     }]);
     expect(line.segments).toEqual([{ lyric: raw }]);
   }
+});
+
+test("The left-hand cue names the actual column and flags substitutions", () => {
+  expect(leftHandAction(enrichChord("G/B", 0))).toMatchObject({
+    bass: "B counter on G",
+    button: "G major",
+    counter: true,
+    substitute: false,
+  });
+  expect(leftHandAction(enrichChord("Cmaj7", 0))).toMatchObject({
+    bass: "C bass",
+    button: "E minor",
+  });
+  expect(leftHandAction(enrichChord("D/F#", 0), "flats").bass).toBe("Gb counter on D");
+  expect(leftHandAction(enrichChord("C5", 0)).button).toBe("");
+  expect(leftHandAction(enrichChord("Caug", 0)).substitute).toBe(true);
 });

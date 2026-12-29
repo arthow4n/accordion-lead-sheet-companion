@@ -141,10 +141,12 @@ function parseKey(attributes: Element): ScoreKeySignature | undefined {
   const key = child(attributes, "key");
   if (!key) return undefined;
   const fifths = safeIntText(child(key, "fifths"));
-  const mode = text(child(key, "mode"));
+  // A traditional key signature can omit mode (MusicXML 4.0, key).
+  // Preserve the signature without claiming which relative key was meant.
+  const mode = child(key, "mode") ? text(child(key, "mode")) : "unspecified";
   if (
     fifths === undefined || fifths < -7 || fifths > 7 ||
-    (mode !== "major" && mode !== "minor")
+    (mode !== "major" && mode !== "minor" && mode !== "unspecified")
   ) return undefined;
   return { fifths, mode };
 }
@@ -910,8 +912,8 @@ export function parseMusicXml(xml: string): MusicXmlParseResult {
     schemaVersion: 1,
     title: title || undefined,
     source: { kind: "musicxml", sanitizedXml: sanitizeXml(parsed) },
-    key,
-    time,
+    key: measures[0]?.key,
+    time: measures[0]?.time,
     tempoMap: tempoMap.length > 0
       ? tempoMap.sort((a, b) =>
         a.offset.numerator * b.offset.denominator - b.offset.numerator * a.offset.denominator

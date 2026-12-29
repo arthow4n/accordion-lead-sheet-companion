@@ -172,7 +172,7 @@ export function parseKernPitch(token: string): SpelledPitch | undefined {
 /** Parse key signature interpretation token (e.g. "*k[f#c#]", "*k[b-e-a-]"). */
 export function parseKernKey(
   token: string,
-  currentMode?: "major" | "minor",
+  currentMode?: ScoreKeySignature["mode"],
 ): ScoreKeySignature | undefined {
   if (!token.startsWith("*k[")) return undefined;
   const content = token.slice(3, -1);
@@ -228,7 +228,10 @@ export function parseHumdrumScore(
   const issues: ScoreIssue[] = [];
 
   let currentTime: ScoreTimeSignature = { beats: 4, beatType: 4 };
-  let currentKey: ScoreKeySignature = { fifths: 0, mode: "major" };
+  let currentKey: ScoreKeySignature = {
+    fifths: 0,
+    mode: options.readings ? "unspecified" : "major",
+  };
   let currentTempo = 120;
 
   const defaultConfidence = options.confidence ?? (options.readings ? undefined : 0.95);

@@ -13,15 +13,20 @@ export function usePedalNavigation({
 }: UsePedalNavigationOptions = {}): void {
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (!enabled) return;
+      if (!enabled || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) {
+        return;
+      }
 
       // Defensive guard: ignore keystrokes when focused on input, textarea, or contentEditable
       if (typeof document !== "undefined") {
         const activeEl = document.activeElement as HTMLElement | null;
+        if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
         if (
           activeEl &&
           (activeEl.tagName === "INPUT" ||
             activeEl.tagName === "TEXTAREA" ||
+            activeEl.tagName === "SELECT" ||
+            (e.key === " " && ["BUTTON", "SUMMARY"].includes(activeEl.tagName)) ||
             activeEl.isContentEditable)
         ) {
           return;
@@ -35,6 +40,7 @@ export function usePedalNavigation({
 
       switch (e.key) {
         case "PageDown":
+        case "ArrowRight":
         case " ": // Spacebar
         case "ArrowDown": {
           e.preventDefault();
@@ -43,6 +49,7 @@ export function usePedalNavigation({
           break;
         }
         case "PageUp":
+        case "ArrowLeft":
         case "ArrowUp": {
           e.preventDefault();
           if (onPageTurn) onPageTurn("up");
