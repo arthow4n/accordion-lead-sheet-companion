@@ -4,7 +4,11 @@ import { test } from "vitest";
  * Path: tests/ux/lookup.test.tsx
  */
 
-import React from "react";
+import { LookupChips } from "../../src/components/ImportExtras.tsx";
+import { BarEditor } from "../../src/components/BarEditor.tsx";
+import { chordSheetText } from "../../src/lib/score/scoreSong.ts";
+import { replaceBarChords } from "../../src/lib/score/photoDraft.ts";
+import type { ScoreDocument } from "../../src/types/score.ts";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { assertExists, assertStringIncludes } from "../assertions.ts";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,7 +19,7 @@ import { PRESET_SONGS } from "../../src/lib/storage/presets.ts";
 import { parseChordLookupInput } from "../../src/lib/lookup/index.ts";
 import { rational } from "../../src/lib/score/rational.ts";
 
-test("UX-LOOKUP-01: Fourth 'Lookup' tab is rendered in ImportModal", () => {
+test("UX-LOOKUP-01: All local and remote sources are reachable from Add music", () => {
   const html = renderToStaticMarkup(
     <ImportModal
       isOpen
@@ -25,11 +29,11 @@ test("UX-LOOKUP-01: Fourth 'Lookup' tab is rendered in ImportModal", () => {
     />,
   );
 
-  assertStringIncludes(html, "Web URL");
-  assertStringIncludes(html, "1-Tap Paste");
-  assertStringIncludes(html, "Manual Text");
-  assertStringIncludes(html, "Lookup");
-  assertStringIncludes(html, "Score file");
+  assertStringIncludes(html, "Import a link");
+  assertStringIncludes(html, "Paste text");
+  assertStringIncludes(html, "Type chords or lyrics");
+  assertStringIncludes(html, "Chord lookup");
+  assertStringIncludes(html, "MusicXML / MXL");
 });
 
 test("UX-SCORE-01: score reader exposes preview/learn/perform measure guidance", () => {
@@ -232,31 +236,7 @@ test("UX-LOOKUP-06: Manual lookup does not create or call onSaveSong", () => {
 });
 
 test("UX-LOOKUP-07: Lookup result chips have >=44px touch target classes", () => {
-  // Intercept state dispatcher to render ImportModal on Lookup tab with populated chord chips
-  const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-
-  function LookupStateMock({ children }: { children: React.ReactNode }) {
-    const origUseState = internals.H.useState;
-    let callIdx = 0;
-    internals.H.useState = function (initial: any) {
-      const idx = callIdx++;
-      if (idx === 0) return ["lookup", () => {}]; // activeTab = "lookup"
-      if (idx === 15) return [["C", "G/B", "Am7"], () => {}]; // lookupChords
-      return origUseState(initial);
-    };
-    return <>{children}</>;
-  }
-
-  const html = renderToStaticMarkup(
-    <LookupStateMock>
-      <ImportModal
-        isOpen
-        onClose={() => {}}
-        onSaveSong={() => {}}
-        onLookupChord={() => {}}
-      />
-    </LookupStateMock>,
-  );
+  const html = renderToStaticMarkup(<LookupChips chords={["C", "G/B", "Am7"]} />);
 
   // Verify lookup result chips are genuinely rendered from the component
   assertStringIncludes(html, "Found chords (3)");
@@ -286,44 +266,32 @@ test("UX-OMR-01: OmrDownloadModal renders first-use disclosure, byte size, and p
 });
 
 test("UX-OMR-02: photo results expose editable chord-only import beside the source", () => {
-  // Render the actual recognition-result state without performing network inference in unit tests.
-  const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-  function PhotoResultState({ children, chords = "[Dm/B] [Cdim/F#]" }: {
-    children: React.ReactNode;
-    chords?: string;
-  }) {
-    const originalUseState = internals.H.useState;
-    let index = 0;
-    internals.H.useState = (initial: any) => {
-      const current = index++;
-      if (current === 0) return ["score", () => {}];
-      if (current === 1) return [chords, () => {}];
-      if (current === 5) {
-        return [{
-          title: "Synthetic recognition result",
-          score: { source: { kind: "photo" }, measures: [], issues: [] },
-        }, () => {}];
-      }
-      if (current === 6) return [new File(["synthetic"], "score.png"), () => {}];
-      return originalUseState(initial);
-    };
-    return <>{children}</>;
-  }
-  const html = renderToStaticMarkup(
-    <PhotoResultState>
-      <ImportModal isOpen onClose={() => {}} onSaveSong={() => {}} />
-    </PhotoResultState>,
-  );
-  assertStringIncludes(html, "Review chord sheet");
-  assertStringIncludes(html, "[Dm/B] [Cdim/F#]");
-  assertStringIncludes(html, "Use chords only");
-  assertStringIncludes(html, "does not guarantee a correct symbol");
-  assertEquals(html.includes("Choose MusicXML / MXL"), false);
-  const emptyHtml = renderToStaticMarkup(
-    <PhotoResultState chords="">
-      <ImportModal isOpen onClose={() => {}} onSaveSong={() => {}} />
-    </PhotoResultState>,
-  );
-  assertStringIncludes(emptyHtml, "Review chord sheet");
-  assertExists(emptyHtml.match(/<button[^>]*disabled=""[^>]*>Use chords only<\/button>/));
+  const score: ScoreDocument = {
+    schemaVersion: 1,
+    source: { kind: "photo", persistence: "ephemeral" },
+    tempoMap: [],
+    sections: [],
+    measures: [{ id: "b1", writtenIndex: 0, melody: [], navigation: [], harmonies: [] }],
+    issues: [{
+      code: "unreadable_chord",
+      measureId: "b1",
+      message: "Check the printed chord.",
+      severity: "warning",
+      blocksGuidance: false,
+    }],
+  };
+  const render = (value: string) =>
+    renderToStaticMarkup(
+      <BarEditor score={score} index={0} value={value} onChange={() => {}} onConfirm={() => {}} />,
+    );
+  const html = render("Dm/B Cdim/F#");
+  assertStringIncludes(html, "Chords in bar 1");
+  assertStringIncludes(html, "Dm/B Cdim/F#");
+  assertStringIncludes(html, "Check the printed chord.");
+  assertStringIncludes(render(""), "No change");
+  assertStringIncludes(render("garbage"), "aria-invalid=\"true\"");
+  assertStringIncludes(render("garbage"), "disabled=\"\"");
+  const corrected = replaceBarChords(score, "b1", "Dm/B Cdim/F#");
+  assertStringIncludes(chordSheetText(corrected), "[Dm/B] [Cdim/F#]");
+  assertEquals(corrected.issues, []);
 });

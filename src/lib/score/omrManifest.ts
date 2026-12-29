@@ -50,8 +50,8 @@ export const OMR_FIRST_USE_DISCLOSURE = {
   formattedSize: `${OMR_TOTAL_DOWNLOAD_MB} MB`,
   title: "Download Offline Music Recognition Model",
   message:
-    `Local score recognition requires downloading the on-device AI model (${OMR_TOTAL_DOWNLOAD_MB} MB). ` +
-    "This download occurs once, is stored locally in your browser for offline use, and never transmits your sheet music to any server.",
+    "Printed chords work without this download. The optional melody reader stores its models in this browser. " +
+    "Its first use also loads the runtime (about 28 MB). Your photo stays on this device.",
   deleteInstructions:
     "You can remove the downloaded model files at any time to free browser storage.",
 };

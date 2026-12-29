@@ -164,12 +164,13 @@ test("T1-TOUCH-04: ImportModal modal actions and close button maintain accessibl
   );
 
   assertStringIncludes(html, "Close Import Modal");
-  assertStringIncludes(html, "Cancel");
-  assertStringIncludes(html, "Save to Songbook");
-  assertStringIncludes(html, "Fetch");
+  assertStringIncludes(html, "Take photo");
+  assertStringIncludes(html, "Choose photo");
+  assertStringIncludes(html, "capture=\"environment\"");
+  assertStringIncludes(html, "Import a link");
 });
 
-test("T1-TOUCH-05: ImportModal tab switcher provides dedicated accessible touch tabs", () => {
+test("T1-TOUCH-05: ImportModal source picker provides accessible source actions", () => {
   const html = renderToStaticMarkup(
     <ImportModal
       isOpen
@@ -179,11 +180,11 @@ test("T1-TOUCH-05: ImportModal tab switcher provides dedicated accessible touch 
     />,
   );
 
-  assertStringIncludes(html, "Web URL");
-  assertStringIncludes(html, "1-Tap Paste");
-  assertStringIncludes(html, "Manual Text");
-  assertStringIncludes(html, "Lookup");
-  assertStringIncludes(html, "Score file");
+  assertStringIncludes(html, "Import a link");
+  assertStringIncludes(html, "Paste text");
+  assertStringIncludes(html, "Type chords or lyrics");
+  assertStringIncludes(html, "Chord lookup");
+  assertStringIncludes(html, "MusicXML / MXL");
 });
 
 test("T1-TOUCH-06: GuidedPhotoPreview details summary and measure adjustment meet accessibility standard", () => {
@@ -320,7 +321,7 @@ test("T1-DRAWER-06: ScoreReviewQueue renders null (0% occlusion) when zero actio
 // TIER 2: BOUNDARY & CORNER CASES (UX)
 // ============================================================================
 
-test("T2-UX-EDGE-01: 360px mobile viewport renders ImportModal tab switcher without container blowout", () => {
+test("T2-UX-EDGE-01: 360px mobile viewport renders ImportModal source picker without container blowout", () => {
   const html = renderToStaticMarkup(
     <ImportModal
       isOpen
@@ -330,12 +331,12 @@ test("T2-UX-EDGE-01: 360px mobile viewport renders ImportModal tab switcher with
     />,
   );
 
-  // All 5 tabs must be present
-  assertStringIncludes(html, "Web URL");
-  assertStringIncludes(html, "1-Tap Paste");
-  assertStringIncludes(html, "Manual Text");
-  assertStringIncludes(html, "Lookup");
-  assertStringIncludes(html, "Score file");
+  // All text and score sources remain accessible
+  assertStringIncludes(html, "Import a link");
+  assertStringIncludes(html, "Paste text");
+  assertStringIncludes(html, "Type chords or lyrics");
+  assertStringIncludes(html, "Chord lookup");
+  assertStringIncludes(html, "MusicXML / MXL");
 });
 
 test("T2-UX-EDGE-02: 390px mobile viewport renders LeadSheetReader with segmented measure guidance", () => {
@@ -538,9 +539,9 @@ test("T4-UX-SCENARIO-01: End-to-end UX flow: ImportModal open -> Score review qu
       onLookupChord={() => {}}
     />,
   );
-  assertStringIncludes(modalHtml, "Import Lead Sheet");
-  assertStringIncludes(modalHtml, "Lookup");
-  assertStringIncludes(modalHtml, "Score file");
+  assertStringIncludes(modalHtml, "Add music");
+  assertStringIncludes(modalHtml, "Chord lookup");
+  assertStringIncludes(modalHtml, "MusicXML / MXL");
 
   // Step 2: Recognition finishes; document loaded into LeadSheetReader with actionable review queue
   const doc = createDocWithActionableIssues(2);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, HardDrive, Loader2, Trash2, X } from "lucide-react";
 import {
   deleteCachedOmrArtifacts,
@@ -21,6 +21,7 @@ export function OmrDownloadModal({ isOpen, onClose, onSuccess }: OmrDownloadModa
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
+  useEffect(() => () => abortController?.abort(), [abortController]);
   if (!isOpen) return null;
 
   const handleStartDownload = async () => {
@@ -35,9 +36,7 @@ export function OmrDownloadModal({ isOpen, onClose, onSuccess }: OmrDownloadModa
         onProgress: (p: OmrDownloadProgress) => setProgress(p),
       });
       setStatus("complete");
-      setTimeout(() => {
-        onSuccess();
-      }, 750);
+      if (!controller.signal.aborted) onSuccess();
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setStatus("disclosure");
@@ -67,11 +66,15 @@ export function OmrDownloadModal({ isOpen, onClose, onSuccess }: OmrDownloadModa
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md p-6 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl text-zinc-100">
+      <div className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto p-5 bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl text-zinc-100">
         <button
           type="button"
-          onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
+          onClick={() => {
+            handleCancelDownload();
+            onClose();
+          }}
+          aria-label="Close download"
+          className="absolute top-1 right-1 p-3 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded-lg transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -116,7 +119,10 @@ export function OmrDownloadModal({ isOpen, onClose, onSuccess }: OmrDownloadModa
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  handleCancelDownload();
+                  onClose();
+                }}
                 className="flex-1 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 Cancel

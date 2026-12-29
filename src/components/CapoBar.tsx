@@ -1,5 +1,5 @@
 import React from "react";
-import { FolderOpen, Plus, Sun, SunMedium } from "lucide-react";
+import { BookOpen, ChevronDown, Plus, Sun, SunMedium } from "lucide-react";
 import type { ViewMode } from "../types/index.ts";
 
 export interface CapoBarProps {
@@ -27,116 +27,62 @@ export const CapoBar: React.FC<CapoBarProps> = ({
 }) => {
   return (
     <header
-      className={`sticky top-0 z-30 bg-zinc-950/95 backdrop-blur border-b border-zinc-800 px-2 sm:px-4 py-1.5 sm:py-2.5 shadow-sm ${className}`}
+      className={"sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950 px-2 py-1.5 sm:px-4 " +
+        className}
     >
-      <div className="max-w-2xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left Side: 1-Tap View Switcher with Large Touch Targets */}
-        <div className="flex bg-zinc-900 p-0.5 sm:p-1 rounded-xl border border-zinc-800 gap-0.5 sm:gap-1 shrink-0">
+      <div className="mx-auto flex max-w-4xl items-center gap-1.5">
+        {onOpenSongbook && (
+          <button
+            className="tool-button border-0 bg-transparent px-2"
+            onClick={onOpenSongbook}
+            type="button"
+            aria-label="Open Songbook"
+            title="Open Songbook Drawer"
+          >
+            <BookOpen size={19} /> Songs
+          </button>
+        )}
+        <label className="relative min-w-0 flex-1">
+          <select
+            aria-label="Playing view"
+            value={viewMode}
+            onChange={(e) => onChangeViewMode(e.target.value as ViewMode)}
+            className="min-h-[44px] w-full min-w-0 appearance-none cursor-pointer rounded-xl border border-zinc-700 bg-zinc-900 pl-2.5 pr-5 text-sm font-medium"
+          >
+            <option value="stradella">Left hand</option>
+            <option value="cba">Right hand</option>
+            <option value="dual">Dual view</option>
+            <option value="guitar">As written</option>
+          </select>
+          <ChevronDown
+            size={16}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400"
+          />
+        </label>
+        {onToggleWakeLock && (
           <button
             type="button"
-            onClick={() => onChangeViewMode("stradella")}
-            className={`min-h-[38px] sm:min-h-[42px] px-2 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-lg transition-all cursor-pointer select-none active:scale-95 flex items-center gap-1 shrink-0 ${
-              viewMode === "stradella"
-                ? "bg-blue-600 text-white shadow-md"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
-            }`}
-            title="Left Hand Stradella Bass Mode"
-            aria-pressed={viewMode === "stradella"}
+            className={"tool-square border-0 bg-transparent " +
+              (wakeLockActive ? "text-amber-300" : "text-zinc-400")}
+            aria-pressed={wakeLockActive}
+            title={wakeLockActive ? "Keep screen awake is on" : "Keep screen awake"}
+            aria-label="Toggle Wake Lock"
+            onClick={onToggleWakeLock}
           >
-            <span>🪗</span>
-            <span>LH</span>
+            {wakeLockActive ? <Sun size={21} /> : <SunMedium size={21} />}
           </button>
+        )}
+        {onOpenImport && (
           <button
             type="button"
-            onClick={() => onChangeViewMode("cba")}
-            className={`min-h-[38px] sm:min-h-[42px] px-2 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-lg transition-all cursor-pointer select-none active:scale-95 flex items-center gap-1 shrink-0 ${
-              viewMode === "cba"
-                ? "bg-emerald-600 text-white shadow-md"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
-            }`}
-            title="Right Hand CBA C-System Treble Mode"
-            aria-pressed={viewMode === "cba"}
+            className="main-action px-2.5"
+            title="Add music"
+            aria-label="Import New Lead Sheet"
+            onClick={onOpenImport}
           >
-            <span>🔘</span>
-            <span>RH</span>
+            <Plus size={18} strokeWidth={2.5} /> Add
           </button>
-          <button
-            type="button"
-            onClick={() => onChangeViewMode("guitar")}
-            className={`min-h-[38px] sm:min-h-[42px] px-2 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-lg transition-all cursor-pointer select-none active:scale-95 flex items-center gap-1 shrink-0 ${
-              viewMode === "guitar"
-                ? "bg-amber-500 text-zinc-950 shadow-md"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
-            }`}
-            title="Clean Guitar Mode (Original Chords As Written)"
-            aria-pressed={viewMode === "guitar"}
-          >
-            <span>🎸</span>
-            <span className="hidden sm:inline">Guitar</span>
-            <span className="sm:hidden">Gtr</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeViewMode("dual")}
-            className={`min-h-[38px] sm:min-h-[42px] px-2 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-lg transition-all cursor-pointer select-none active:scale-95 flex items-center gap-1 shrink-0 ${
-              viewMode === "dual"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
-            }`}
-            title="Dual Mode (Guitar Chords + Stradella)"
-            aria-pressed={viewMode === "dual"}
-          >
-            <span>🪗🎸</span>
-            <span>Dual</span>
-          </button>
-        </div>
-
-        {/* Right Side: Quick Action Buttons (Large Touch Targets >= 38px) */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {onToggleWakeLock && (
-            <button
-              type="button"
-              onClick={onToggleWakeLock}
-              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                wakeLockActive
-                  ? "bg-amber-950/90 border-amber-600/80 text-amber-300 shadow-md ring-1 ring-amber-500/50"
-                  : "bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800"
-              }`}
-              title={wakeLockActive
-                ? "Screen Wake Lock Active (Display Stays Awake)"
-                : "Enable Screen Wake Lock"}
-              aria-label="Toggle Wake Lock"
-            >
-              {wakeLockActive
-                ? <Sun className="w-4.5 h-4.5 sm:w-5 sm:h-5 fill-current" />
-                : <SunMedium className="w-4.5 h-4.5 sm:w-5 sm:h-5" />}
-            </button>
-          )}
-
-          {onOpenSongbook && (
-            <button
-              type="button"
-              onClick={onOpenSongbook}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-95"
-              title="Open Songbook Drawer"
-              aria-label="Open Songbook"
-            >
-              <FolderOpen className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
-            </button>
-          )}
-
-          {onOpenImport && (
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-md shadow-blue-900/30"
-              title="Import New Lead Sheet (URL or Text)"
-              aria-label="Import New Lead Sheet"
-            >
-              <Plus className="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.5]" />
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </header>
   );

@@ -61,6 +61,9 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
 
   const [isSongbookOpen, setIsSongbookOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [previewId, setPreviewId] = useState<string>();
+  const temporary = !!previewId && previewId === currentSong.id;
+  const [lookup, setLookup] = useState(false);
 
   // Hardware Hook 1: Screen Wake Lock
   const wakeLock = useWakeLock(true);
@@ -91,7 +94,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
   // Hardware Hook 3: Bluetooth Pedal Navigation
   usePedalNavigation({
     scrollFraction: 0.8,
-    enabled: true,
+    enabled: !isImportOpen && !isSongbookOpen && !activeChord,
     onPageTurn: isScoreMode && !scoreGuidanceBlocked
       ? (direction) =>
         direction === "down" ? scorePlayback.nextMeasure() : scorePlayback.previousMeasure()
@@ -100,12 +103,12 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
 
   // Synchronize URL and persistence with active song and view mode
   useEffect(() => {
-    if (currentSong?.id) {
+    if (currentSong?.id && !temporary) {
       updateAppUrl(currentSong, viewMode);
       persistLastSongId(currentSong.id);
       persistLastViewMode(viewMode);
     }
-  }, [currentSong?.id, viewMode]);
+  }, [currentSong?.id, viewMode, temporary]);
 
   // Handle browser Back/Forward navigation
   useEffect(() => {
@@ -131,7 +134,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
   const handleChangeViewMode = (mode: ViewMode) => {
     setViewMode(mode);
     persistLastViewMode(mode);
-    updateAppUrl(currentSong, mode);
+    if (!temporary) updateAppUrl(currentSong, mode);
   };
 
   const handleChangeNoteSpelling = (spelling: NoteSpelling) => {
@@ -140,6 +143,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
   };
 
   const handleSelectSong = (song: LeadSheetSong) => {
+    setPreviewId(undefined);
     setCurrentSong(song);
     setCapo(song.capoFret ?? song.capo ?? 0);
     if (song.viewMode && !getViewModeFromUrl()) {
@@ -203,6 +207,10 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
   };
 
   const handleUpdateSong = async (song: LeadSheetSong) => {
+    if (temporary) {
+      setCurrentSong(song);
+      return;
+    }
     await saveSong(song);
     const updated = await getSongs();
     setSongs(updated);
@@ -210,12 +218,19 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
   };
 
   const handleLookupChord = (chord: string) => {
+    setLookup(true);
     setIsImportOpen(false);
     if (autoScroll.isPlaying) {
       autoScroll.stop();
     }
     if (scorePlayback.isPlaying) scorePlayback.stop();
     setActiveChord(chord);
+  };
+
+  const pauseForOverlay = () => {
+    autoScroll.stop();
+    scorePlayback.stop();
+    setActiveChord(null);
   };
 
   return (
@@ -228,8 +243,14 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
         onChangeViewMode={handleChangeViewMode}
         originalKey={currentSong?.originalKey}
         soundingKey={currentSong?.soundingKey}
-        onOpenSongbook={() => setIsSongbookOpen(true)}
-        onOpenImport={() => setIsImportOpen(true)}
+        onOpenSongbook={() => {
+          pauseForOverlay();
+          setIsSongbookOpen(true);
+        }}
+        onOpenImport={() => {
+          pauseForOverlay();
+          setIsImportOpen(true);
+        }}
         wakeLockActive={wakeLock.isActive}
         onToggleWakeLock={wakeLock.toggle}
       />
@@ -249,6 +270,7 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
               fontSizeClass={fontSizeClass}
               accordionSize={accordionSize}
               onSelectChord={(chord) => {
+                setLookup(false);
                 // Pause scrolling when inspecting a chord grip
                 if (autoScroll.isPlaying) {
                   autoScroll.stop();
@@ -293,8 +315,8 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
         isOpen={Boolean(activeChord)}
         onClose={() => setActiveChord(null)}
         chord={activeChord}
-        capo={capo}
-        viewMode={viewMode}
+        capo={lookup ? 0 : capo}
+        viewMode={lookup || viewMode === "guitar" ? "dual" : viewMode}
         accordionSize={accordionSize}
         noteSpelling={noteSpelling}
       />
@@ -322,6 +344,13 @@ export default function App({ initialSongs = PRESET_SONGS }: AppProps = {}): Rea
         onClose={() => setIsImportOpen(false)}
         onSaveSong={handleSaveImportedSong}
         onLookupChord={handleLookupChord}
+        onPreview={(song) => {
+          setPreviewId(song.id);
+          setCurrentSong(song);
+          setCapo(0);
+          scorePlayback.reset();
+          autoScroll.scrollToTop();
+        }}
       />
 
       {/* Floating PWA Update Ready Toast */}

@@ -391,10 +391,10 @@ E ho trovato l'invasor`;
   );
 
   assertExists(modalHtml);
-  assertEquals(modalHtml.includes("Import Lead Sheet"), true);
-  assertEquals(modalHtml.includes("1-Tap Paste"), true);
-  assertEquals(modalHtml.includes("Manual Text"), true);
-  assertEquals(modalHtml.includes("Web URL"), true);
+  assertEquals(modalHtml.includes("Add music"), true);
+  assertEquals(modalHtml.includes("Paste text"), true);
+  assertEquals(modalHtml.includes("Type chords or lyrics"), true);
+  assertEquals(modalHtml.includes("Import a link"), true);
 
   handleSaveSong(parsed);
   assertExists(savedSong);

@@ -43,3 +43,40 @@
   white-space: nowrap;
   user-select: none;
 }
+
+@layer components {
+  .tool-button, .tool-square, .main-action {
+    @apply inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-40;
+  }
+  .tool-square { @apply p-0; }
+  .main-action { @apply border-amber-300 bg-amber-300 text-zinc-950 hover:bg-amber-200; }
+  .music-field {
+    @apply min-h-[46px] w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-base text-zinc-50 placeholder:text-zinc-500;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .add-option {
+    @apply flex min-h-20 min-w-0 cursor-pointer flex-col items-start justify-center gap-2 rounded-2xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-left font-semibold hover:bg-zinc-800;
+  }
+  .add-option svg { @apply text-amber-300; }
+  .tray-body { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3; }
+  .tray-footer {
+    @apply flex shrink-0 items-center gap-3 border-t border-zinc-800 bg-zinc-950 px-4 pt-3;
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom));
+  }
+  .tray-link {
+    @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 text-sm font-medium text-sky-300;
+  }
+}
+:where(button, input, textarea, select, summary, a):focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
+
+@layer components {
+  .source-row { @apply flex min-h-14 w-full items-center gap-3 px-1 text-left text-base font-medium cursor-pointer; }
+  .source-row svg { @apply shrink-0 text-zinc-400; }
+  .source-row svg:last-child { @apply ml-auto size-4; }
+  .music-dialog { max-width: min(36rem, 100vw); }
+}
