@@ -6,7 +6,7 @@
 
 import * as ort from "onnxruntime-web";
 import { getCachedArtifactBuffer } from "../lib/score/omrManifest.ts";
-import { decodeTokenIds, OMR_TOKEN_IDS } from "../lib/score/omrTokenizer.ts";
+import { decodeTokenIds, OMR_TOKEN_IDS, scoreTokenCells } from "../lib/score/omrTokenizer.ts";
 import { parseHumdrumScore } from "../lib/score/humdrumParser.ts";
 
 export interface OmrStripInput {
@@ -124,6 +124,7 @@ self.onmessage = async (event: MessageEvent<OmrWorkerRequest>) => {
       const { encSession, decSession } = await ensureSessions();
 
       const transcribedStrips: string[] = [];
+      const readings: ReturnType<typeof scoreTokenCells> = [];
       let totalConfidenceSum = 0;
       let totalTokensEvaluated = 0;
 
@@ -156,6 +157,8 @@ self.onmessage = async (event: MessageEvent<OmrWorkerRequest>) => {
 
         // 2. Autoregressive decode loop
         const tokens: number[] = [OMR_TOKEN_IDS.BOS];
+        const probabilities = [1];
+        let complete = false;
 
         for (let step = 0; step < maxTokens; step++) {
           if (controller.signal.aborted) {
@@ -187,18 +190,28 @@ self.onmessage = async (event: MessageEvent<OmrWorkerRequest>) => {
             sumExp += Math.exp(logits[i] - maxLogit);
           }
           const confidence = 1 / sumExp;
+          tokTensor.dispose();
+          decOut.logits.dispose();
 
           totalConfidenceSum += confidence;
           totalTokensEvaluated++;
 
           if (bestId === OMR_TOKEN_IDS.EOS) {
+            complete = true;
             break;
           }
 
           tokens.push(bestId);
+          probabilities.push(confidence);
         }
 
-        const humdrumStrip = decodeTokenIds(tokens);
+        imgTensor.dispose();
+        encoderOutput.dispose();
+        // A truncated sequence has no safe correspondence with the printed
+        // bars. Keep an empty system in its place for the source-backed pass.
+        const humdrumStrip = complete ? decodeTokenIds(tokens) : "";
+        if (sIdx > 0) readings.push({}); // !!linebreak
+        readings.push(...(complete ? scoreTokenCells(tokens, probabilities) : [{}]));
         transcribedStrips.push(humdrumStrip);
       }
 
@@ -209,8 +222,7 @@ self.onmessage = async (event: MessageEvent<OmrWorkerRequest>) => {
         ? totalConfidenceSum / totalTokensEvaluated
         : 1.0;
 
-      // Parse directly into typed ScoreDocument with model confidence
-      const scoreDoc = parseHumdrumScore(combinedHumdrum, { confidence: avgConfidence });
+      const scoreDoc = parseHumdrumScore(combinedHumdrum, { readings });
 
       activeAborts.delete(id);
 

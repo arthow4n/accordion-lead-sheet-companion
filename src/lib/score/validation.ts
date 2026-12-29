@@ -376,6 +376,10 @@ function validateMeasure(
     issues.push(issue("invalid_key_signature", "Measure key signature is invalid.", measure.id));
   }
   if (
+    (measure.untimedChords !== undefined && typeof measure.untimedChords !== "boolean") ||
+    (measure.chordsConfirmed !== undefined && typeof measure.chordsConfirmed !== "boolean") ||
+    (measure.systemIndex !== undefined &&
+      (!Number.isSafeInteger(measure.systemIndex) || measure.systemIndex < 0)) ||
     !isOptionalConfidence(measure.confidence) || !isFiniteBox(measure.sourceBox) ||
     (measure.sourceAssetId !== undefined && typeof measure.sourceAssetId !== "string") ||
     (measure.phraseId !== undefined && typeof measure.phraseId !== "string") ||

@@ -158,6 +158,7 @@ export class OmrWorkerClient {
           }
           cleanup();
           this.pendingRequests.delete(requestId);
+          if (!this.pendingRequests.size) this.terminate();
           reject(new DOMException("Aborted", "AbortError"));
         };
         options.signal.addEventListener("abort", abortListener);

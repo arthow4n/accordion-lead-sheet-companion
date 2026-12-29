@@ -1,0 +1,236 @@
+import type {
+  HarmonyEvent,
+  ScoreDocument,
+  ScoreIssue,
+  ScoreMeasure,
+  ScorePhotoPreprocessingResult,
+} from "../../types/score.ts";
+import { normalizeChordLookupCandidates } from "../lookup/lookupParser.ts";
+import { RATIONAL_ZERO } from "./rational.ts";
+import { validateScoreDocument } from "./validation.ts";
+import { createInitialPhotoLayout } from "./photoGuidance.ts";
+
+function normalized(raw: string) {
+  return normalizeChordLookupCandidates([raw]).chords[0];
+}
+
+/** A photograph is useful even if very little can be read. The page supplies
+ * bar identity, the print pass supplies chord changes, and the optional model
+ * can add a melody, rhythm and a second reading of the printed changes. */
+export function buildPhotoDraft(
+  scan: ScorePhotoPreprocessingResult,
+  title: string,
+  model?: ScoreDocument,
+  previous?: ScoreDocument,
+): ScoreDocument {
+  const page = scan.layout.page;
+  const sourceOnly = scan.usedFallback || !!scan.caution;
+  const layout = sourceOnly ? createInitialPhotoLayout(page.width, page.height) : scan.layout;
+  const issues: ScoreIssue[] = [];
+  const measures: ScoreMeasure[] = [];
+  const reported = new Set<number>();
+  const modelBars = new Map<number, ScoreMeasure[]>();
+  for (const measure of model?.measures ?? []) {
+    const index = measure.systemIndex ?? 0;
+    const group = modelBars.get(index) ?? [];
+    group.push(measure);
+    modelBars.set(index, group);
+  }
+  const systemCounts = new Map<number, number>();
+  for (const m of layout.measures) {
+    const index = m.systemIndex ?? 0;
+    systemCounts.set(index, (systemCounts.get(index) ?? 0) + 1);
+  }
+  const visits = new Map<number, number>();
+  for (const geometry of layout.measures) {
+    const { id, writtenIndex, box } = geometry;
+    const system = geometry.systemIndex ?? 0;
+    const bar = visits.get(system) ?? 0;
+    visits.set(system, bar + 1);
+    const group = modelBars.get(system);
+    const aligned = group?.length === systemCounts.get(system);
+    const candidate = aligned ? group?.[bar] : undefined;
+    const report = (code: string, message: string, blocksGuidance = false) => {
+      issues.push({
+        code,
+        message,
+        severity: "warning",
+        measureId: id,
+        sourceBox: box,
+        blocksGuidance,
+      });
+    };
+    const measure: ScoreMeasure = {
+      id,
+      writtenIndex,
+      systemIndex: system,
+      sourceBox: box,
+      phraseId: "system-" + system,
+      melody: [],
+      harmonies: [],
+      navigation: [],
+      manualHold: true,
+      untimedChords: true,
+    };
+    measures.push(measure);
+    if (sourceOnly) continue;
+    if (model && !aligned && !reported.has(system)) {
+      report(
+        "unmatched_system",
+        "The note reader found a different number of bars on this line. Follow the print.",
+        true,
+      );
+      reported.add(system);
+    }
+
+    const invalid = candidate &&
+      model?.issues.some((i) => i.measureId === candidate.id && i.blocksGuidance);
+    const unreliable = candidate?.melody.some((e) => (e.confidence ?? 1) < .45);
+    if (candidate && (invalid || unreliable)) {
+      report("unreadable_rhythm", "Notes or rhythm unclear. Follow the print for this bar.", true);
+    } else if (candidate?.melody.length) {
+      measure.time = candidate.time;
+      measure.key = candidate.key;
+      measure.melody = candidate.melody.map((event, i) => ({
+        ...event,
+        id: id + "-note-" + i,
+        sourceBox: box,
+      }));
+      measure.manualHold = !candidate.time;
+      if (measure.melody.some((e) => (e.confidence ?? 1) < .85)) {
+        report("low_melody_confidence", "Check the marked notes against the print.");
+      }
+      if (candidate.navigation.length) {
+        measure.navigation = candidate.navigation;
+        report("ambiguous_navigation", "Check the repeat or ending here.");
+      }
+    }
+
+    const marks = (scan.symbols ?? []).filter((s) => s.index === writtenIndex);
+    const visible: HarmonyEvent[] = [];
+    for (const mark of marks) {
+      const raw = mark.raw && normalized(mark.raw);
+      if (raw) {
+        visible.push({
+          id: id + "-chord-" + visible.length,
+          raw,
+          offset: RATIONAL_ZERO,
+          sourceBox: mark.box,
+          provenance: "photo-omr",
+        });
+      }
+    }
+    const original = previous?.measures.find((m) => m.id === id);
+    const manual = original?.chordsConfirmed;
+    const choices = manual ? original.harmonies : visible;
+    const predicted = candidate?.harmonies ?? [];
+    const sameCount = predicted.length === choices.length && !invalid && !unreliable;
+    const agrees = sameCount && predicted.every((c, i) => normalized(c.raw) === choices[i].raw);
+    if (!manual) {
+      if (predicted.length && !agrees) {
+        const alternative = predicted.map((h) => normalized(h.raw)).filter(Boolean).join(" ");
+        report(
+          "chord_disagreement",
+          alternative
+            ? "The note reader suggests " + alternative + ". Check the printed chord."
+            : "The two readings disagree. Check the printed chord.",
+        );
+      } else if (marks.length !== visible.length) {
+        report("unreadable_chord", "A mark above the staff was unclear. Check this bar.");
+      } else if (marks.some((s) => s.review) && !(agrees && predicted.length)) {
+        report("low_chord_confidence", "Check the printed chord or bass note.");
+      }
+    }
+    measure.chordsConfirmed = manual;
+    const timed = sameCount && !!measure.melody.length && (agrees || !!manual);
+    measure.untimedChords = !timed;
+    measure.harmonies = choices.map((event, i) => ({
+      ...event,
+      offset: timed ? predicted[i].offset : RATIONAL_ZERO,
+      duration: undefined,
+      confidence: manual ? 1 : undefined,
+    }));
+  }
+  const allTimed = measures.every((m) => !m.manualHold);
+  const draft: ScoreDocument = {
+    schemaVersion: 1,
+    title,
+    source: { kind: "photo", persistence: "ephemeral" },
+    time: allTimed ? measures[0].time : undefined,
+    key: measures[0]?.key,
+    tempoMap: allTimed ? (model?.tempoMap ?? []).filter((t) => t.source === "explicit") : [],
+    sections: [],
+    measures,
+    photoLayout: layout,
+    issues,
+  };
+  if (model && !validateScoreDocument(draft).valid) {
+    // The local songbook validates on reload. Never save a model result that
+    // will disappear on restart. The independent printed draft stays usable.
+    const safe = buildPhotoDraft(scan, title, undefined, previous);
+    safe.issues.push({
+      code: "unreadable_rhythm",
+      message: "Timing was inconsistent. Use the printed bars.",
+      severity: "warning",
+      blocksGuidance: true,
+    });
+    return safe;
+  }
+  return draft;
+}
+
+/** Preserve repeated symbols and their order. A blank entry confirms there
+ * is no new change in this bar. Never distribute one list across a page. */
+export function parseBarChords(text: string) {
+  const chords: string[] = [], invalid: string[] = [];
+  for (const item of text.split(/[\s,|]+/).filter(Boolean)) {
+    const chord = normalized(item);
+    if (chord) chords.push(chord);
+    else invalid.push(item);
+  }
+  return { chords, invalid };
+}
+
+const chordIssues = new Set([
+  "chord_disagreement",
+  "unreadable_chord",
+  "low_chord_confidence",
+  "unsupported_harmony",
+]);
+
+export function replaceBarChords(
+  doc: ScoreDocument,
+  measureId: string,
+  text: string,
+): ScoreDocument {
+  const { chords, invalid } = parseBarChords(text);
+  if (invalid.length || chords.length > 32) return doc;
+  const target = doc.measures.find((m) => m.id === measureId);
+  if (!target) return doc;
+  // Do not guess onset beats after adding or removing a change. If only
+  // spellings changed, retain source onsets (including offbeat changes).
+  const sameCount = chords.length === target.harmonies.length;
+  const updated: ScoreMeasure = {
+    ...target,
+    chordsConfirmed: true,
+    untimedChords: !sameCount || target.untimedChords,
+    harmonies: chords.map((raw, i) => {
+      const original = sameCount ? target.harmonies[i] : undefined;
+      return {
+        ...original,
+        id: original?.id ?? target.id + "-edit-" + i,
+        raw,
+        offset: original?.offset ?? RATIONAL_ZERO,
+        sourceBox: original?.sourceBox ?? target.sourceBox,
+        unsupported: false,
+        confidence: 1,
+        provenance: "photo-manual",
+      };
+    }),
+  };
+  return {
+    ...doc,
+    measures: doc.measures.map((m) => m.id === measureId ? updated : m),
+    issues: doc.issues.filter((i) => i.measureId !== measureId || !chordIssues.has(i.code)),
+  };
+}

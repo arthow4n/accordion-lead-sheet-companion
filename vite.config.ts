@@ -56,16 +56,17 @@ export default defineConfig({
         ],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@[^/]+\/dist\//,
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /\/assets\/ort-wasm-[^/]+\.wasm$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
-              cacheName: "ort-wasm-v1",
+              cacheName: "ort-local-wasm-v2",
               expiration: {
-                maxEntries: 10,
+                maxEntries: 2,
                 maxAgeSeconds: 365 * 24 * 60 * 60,
               },
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
             },
           },

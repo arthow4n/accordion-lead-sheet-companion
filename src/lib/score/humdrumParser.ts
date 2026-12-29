@@ -27,6 +27,8 @@ export interface HumdrumParseOptions {
   sourceAssetId?: string;
   persistence?: "ephemeral" | "opted_in";
   confidence?: number;
+  /** Present for actual optical input. Do not invent signatures or timing. */
+  readings?: { note?: number; harmony?: number }[];
 }
 
 /** Convert a Humdrum **mxhm token (e.g. "C:maj", "A:min7/E") to standard chord symbol. */
@@ -229,14 +231,17 @@ export function parseHumdrumScore(
   let currentKey: ScoreKeySignature = { fifths: 0, mode: "major" };
   let currentTempo = 120;
 
-  const defaultConfidence = options.confidence ?? 0.95;
+  const defaultConfidence = options.confidence ?? (options.readings ? undefined : 0.95);
+  let systemIndex = 0;
+  let hasKey = !options.readings;
+  let hasTime = !options.readings;
 
   let currentMeasureIndex = 0;
   let activeMeasure: ScoreMeasure = {
     id: `m${currentMeasureIndex + 1}`,
     writtenIndex: currentMeasureIndex,
-    time: { ...currentTime },
-    key: { ...currentKey },
+    time: hasTime ? { ...currentTime } : undefined,
+    key: hasKey ? { ...currentKey } : undefined,
     melody: [],
     harmonies: [],
     navigation: [],
@@ -258,8 +263,8 @@ export function parseHumdrumScore(
       activeMeasure = {
         id: `m${currentMeasureIndex + 1}`,
         writtenIndex: currentMeasureIndex,
-        time: { ...currentTime },
-        key: { ...currentKey },
+        time: hasTime ? { ...currentTime } : undefined,
+        key: hasKey ? { ...currentKey } : undefined,
         melody: [],
         harmonies: [],
         navigation: [],
@@ -270,7 +275,7 @@ export function parseHumdrumScore(
     }
   }
 
-  for (const line of lines) {
+  for (const [row, line] of lines.entries()) {
     const trimmed = line.trim();
     if (!trimmed) continue;
 
@@ -278,6 +283,7 @@ export function parseHumdrumScore(
     // be omitted; never merge its last measure into the next staff's first one.
     if (trimmed.startsWith("*-") || trimmed === "!!linebreak" || trimmed.startsWith("**kern")) {
       closeActiveMeasure();
+      if (trimmed === "!!linebreak") systemIndex++;
       continue;
     }
     if (trimmed.startsWith("!")) {
@@ -325,6 +331,7 @@ export function parseHumdrumScore(
       // Key signature
       const parsedKey = parseKernKey(kernCol, currentKey.mode);
       if (parsedKey) {
+        hasKey = true;
         currentKey = parsedKey;
         activeMeasure.key = { ...currentKey };
       }
@@ -341,6 +348,7 @@ export function parseHumdrumScore(
       // Time signature
       const parsedMeter = parseKernMeter(kernCol);
       if (parsedMeter) {
+        hasTime = true;
         currentTime = parsedMeter;
         activeMeasure.time = { ...currentTime };
       }
@@ -359,7 +367,20 @@ export function parseHumdrumScore(
     }
 
     // 3. Data Record (Notes & Chords)
+    if (options.readings) activeMeasure.systemIndex = systemIndex;
+    const reading = options.readings?.[row];
     if (kernCol && kernCol !== ".") {
+      if (options.readings && (!/\d/.test(kernCol) || /\s/.test(kernCol))) {
+        issues.push({
+          code: "unreadable_rhythm",
+          severity: "warning",
+          measureId: activeMeasure.id,
+          message: "Check the printed rhythm for this bar.",
+          blocksGuidance: true,
+        });
+        hasActiveEvents = true;
+        continue;
+      }
       const duration = parseKernDuration(kernCol);
       const isRest = kernCol.includes("r");
       const pitch = parseKernPitch(kernCol);
@@ -379,7 +400,7 @@ export function parseHumdrumScore(
         grace: isGrace,
         pitch,
         tie,
-        confidence: defaultConfidence,
+        confidence: reading?.note ?? defaultConfidence,
       };
       activeMeasure.melody.push(melodyEvent);
       hasActiveEvents = true;
@@ -393,7 +414,7 @@ export function parseHumdrumScore(
             offset: currentOffset,
             duration,
             raw: chordSymbol,
-            confidence: defaultConfidence,
+            confidence: reading?.harmony ?? defaultConfidence,
             provenance: "photo-omr",
           };
           activeMeasure.harmonies.push(harmonyEvent);
@@ -401,7 +422,7 @@ export function parseHumdrumScore(
       }
 
       // Advance offset
-      currentOffset = addRational(currentOffset, duration);
+      if (!isGrace) currentOffset = addRational(currentOffset, duration);
     } else if (mxhmCol && mxhmCol !== ".") {
       // Standalone chord without a kern note change
       const chordSymbol = mxhmToChordSymbol(mxhmCol);
@@ -410,7 +431,7 @@ export function parseHumdrumScore(
           id: `${activeMeasure.id}-h${eventCounter++}`,
           offset: currentOffset,
           raw: chordSymbol,
-          confidence: defaultConfidence,
+          confidence: reading?.harmony ?? defaultConfidence,
           provenance: "photo-omr",
         };
         activeMeasure.harmonies.push(harmonyEvent);
@@ -425,7 +446,7 @@ export function parseHumdrumScore(
   }
 
   // If no tempo was parsed, add default tempo
-  if (tempoMap.length === 0) {
+  if (tempoMap.length === 0 && !options.readings) {
     tempoMap.push({
       offset: RATIONAL_ZERO,
       bpm: currentTempo,
@@ -441,8 +462,8 @@ export function parseHumdrumScore(
       assetId: options.sourceAssetId,
       persistence: options.persistence || "ephemeral",
     },
-    key: measures[0]?.key || currentKey,
-    time: measures[0]?.time || currentTime,
+    key: measures[0]?.key ?? (options.readings ? undefined : currentKey),
+    time: measures[0]?.time ?? (options.readings ? undefined : currentTime),
     tempoMap,
     sections: [],
     measures,

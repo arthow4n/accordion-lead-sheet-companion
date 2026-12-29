@@ -87,3 +87,28 @@ export function decodeTokenIds(tokenIds: readonly number[]): string {
   }
   return untokenize(strTokens);
 }
+
+/** Separate the confidence of each printed note and chord. A determined
+ * accidental can have a very different likelihood from the preceding root.
+ * These probabilities measure model uncertainty, not correctness. */
+export function scoreTokenCells(tokenIds: readonly number[], probabilities: readonly number[]) {
+  const rows: { note?: number; harmony?: number }[] = [{}];
+  let cell: "note" | "harmony" = "note";
+  for (const [index, id] of tokenIds.entries()) {
+    if (id === OMR_TOKEN_IDS.EOS) break;
+    if (id === OMR_TOKEN_IDS.BOS || id === OMR_TOKEN_IDS.PAD) continue;
+    if (id === OMR_TOKEN_IDS.NEWLINE) {
+      rows.push({});
+      cell = "note";
+      continue;
+    }
+    if (id === OMR_TOKEN_IDS.TAB) {
+      cell = "harmony";
+      continue;
+    }
+    const row = rows[rows.length - 1];
+    const p = probabilities[index];
+    if (Number.isFinite(p)) row[cell] = Math.min(row[cell] ?? 1, Math.max(0, p));
+  }
+  return rows;
+}

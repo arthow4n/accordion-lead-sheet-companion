@@ -328,6 +328,9 @@ export function mergeUserCorrections(
 }
 
 export const INGESTION_ISSUE_CODES = new Set([
+  "unmatched_system",
+  "unreadable_chord",
+  "unreadable_rhythm",
   "chord_disagreement",
   "low_chord_confidence",
   "low_melody_confidence",

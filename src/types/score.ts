@@ -111,6 +111,12 @@ export interface ScoreSection {
 
 export interface ScoreMeasure {
   id: string;
+  /** Position in the scanned page. Never shift later systems to fill missing bars. */
+  systemIndex?: number;
+  /** Left-to-right changes only. The zero offsets are placeholders, not beats. */
+  untimedChords?: boolean;
+  /** Includes explicit confirmation that a bar has no new chord. */
+  chordsConfirmed?: boolean;
   printedNumber?: number;
   writtenIndex: number;
   time?: ScoreTimeSignature;
