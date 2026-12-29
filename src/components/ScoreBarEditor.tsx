@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { PitchStep, ScoreDocument, SpelledPitch } from "../types/score.ts";
-import { replaceBarChords } from "../lib/score/photoDraft.ts";
+import { noteNeedsCheck, replaceBarChords } from "../lib/score/photoDraft.ts";
 import { scorePitchLabel } from "../lib/score/labels.ts";
 import { validateScoreDocument } from "../lib/score/validation.ts";
 import { BarEditor, barInputError, chordText } from "./BarEditor.tsx";
@@ -19,7 +19,7 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
   const [chords, setChords] = useState(chordText(measure));
   const [notes, setNotes] = useState(measure.melody);
   const [selected, setSelected] = useState(
-    Math.max(0, measure.melody.findIndex((n) => (n.confidence ?? 1) < .85)),
+    Math.max(0, measure.melody.findIndex(noteNeedsCheck)),
   );
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +33,9 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
   const amend = (updated: SpelledPitch | undefined) =>
     setNotes(
       notes.map((n, i) =>
-        i === selected ? { ...n, pitch: updated, rest: !updated, confidence: 1 } : n
+        i === selected
+          ? { ...n, pitch: updated, rest: !updated, needsReview: undefined, confidence: 1 }
+          : n
       ),
     );
   const save = async () => {
@@ -44,7 +46,7 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
       measures: updated.measures.map((m, i) => i === index ? { ...m, melody: notes } : m),
       issues: updated.issues.filter((i) =>
         i.measureId !== measure.id || i.code !== "low_melody_confidence" ||
-        notes.some((n) => (n.confidence ?? 1) < .85)
+        notes.some(noteNeedsCheck)
       ),
     };
     const result = validateScoreDocument(draft);
@@ -98,7 +100,7 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
         {note && (
           <details
             className="space-y-2 border-t border-zinc-800"
-            open={measure.melody.some((n) => (n.confidence ?? 1) < .85) || undefined}
+            open={measure.melody.some(noteNeedsCheck) || undefined}
           >
             <summary className="font-semibold cursor-pointer py-3">
               Edit melody · {notes.length} events
@@ -114,7 +116,7 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
                   onClick={() => setSelected(i)}
                 >
                   {n.pitch ? scorePitchLabel(n.pitch, "auto") : "Rest"}
-                  {(n.confidence ?? 1) < .85 ? "?" : ""}
+                  {noteNeedsCheck(n) ? "?" : ""}
                 </button>
               ))}
             </div>
@@ -175,7 +177,17 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
                 Rest
               </button>
             </div>
-            {(note.confidence ?? 1) < .85 && (
+            {notes.filter(noteNeedsCheck).length > 1 && (
+              <button
+                type="button"
+                className="tool-button w-full"
+                onClick={() =>
+                  setNotes(notes.map((n) => ({ ...n, needsReview: undefined, confidence: 1 })))}
+              >
+                I checked all notes in this bar
+              </button>
+            )}
+            {noteNeedsCheck(note) && (
               <button
                 type="button"
                 className="tool-button w-full"

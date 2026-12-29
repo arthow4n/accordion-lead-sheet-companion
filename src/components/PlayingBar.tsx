@@ -1,3 +1,4 @@
+import { noteNeedsCheck } from "../lib/score/photoDraft.ts";
 import { CircleAlert, Pencil } from "lucide-react";
 import type { CbaMelodyPathStep, ChordDetail, NoteSpelling, ViewMode } from "../types/index.ts";
 import type { PerformanceMeasureRef, ScoreDocument, ScoreMeasure } from "../types/score.ts";
@@ -235,7 +236,7 @@ export function PlayingBar(
           {measure.melody.map((event, i) => {
             const pitch = event.pitch ? scorePitchLabel(event.pitch, spelling, transposition) : "–";
             const step = steps[i];
-            const doubtful = (event.confidence ?? 1) < .85;
+            const doubtful = noteNeedsCheck(event);
             const active = !next && i === note;
             const label = event.rest ? "Rest" : pitch;
             return (

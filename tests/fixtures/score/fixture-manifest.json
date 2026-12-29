@@ -17,7 +17,7 @@
     {
       "id": "harbour-study-v1",
       "path": "printStudy.ts",
-      "sha256": "a0ef82ccf121bca4a4b6e9a734ab78f6972265b83457d5ea6797a7f908db7c63",
+      "sha256": "a753151349e743738e4967b74b88eb184b29b10add469cc7668cebbf5750eef6",
       "work": "Harbour exercise, original 16-bar single and double-staff print geometry study",
       "method": "Authored in TypeScript. Canvas 2D with local serif and sans-serif, Google Chrome for Testing 159.0.8154.112. Synthetic perspective, rotation, blur, JPEG compression, shadow and seeded noise. No model used.",
       "creator": "Codex for the Accordion Lead Sheet Companion project",

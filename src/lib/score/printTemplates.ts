@@ -123,7 +123,7 @@ function spellings() {
       for (const bass of roots) {
         if (bass !== root) {
           names.push(root + a + "/" + bass);
-          if (a) names.push(root + "/" + bass + a);
+          if (a) names.push(root + "/" + bass + a, root + "m/" + bass + a, root + "7/" + bass + a);
           else names.push(root + "m/" + bass, root + "7/" + bass);
         }
       }

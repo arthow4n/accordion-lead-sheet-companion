@@ -99,6 +99,8 @@ export interface MelodyEvent {
   rest: boolean;
   grace?: boolean;
   tie?: "start" | "continue" | "stop";
+  /** Optical context is ambiguous even if the decoder favours this token. */
+  needsReview?: boolean;
   confidence?: number;
   sourceBox?: ImageBox;
 }

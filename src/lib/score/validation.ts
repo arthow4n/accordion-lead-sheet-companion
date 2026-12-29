@@ -278,7 +278,10 @@ function validateMelody(measure: ScoreMeasure, budget: ValidationBudget): ScoreI
         issue("invalid_tie", `Melody event ${event.id} has an invalid tie.`, measure.id),
       );
     }
-    if (!isOptionalConfidence(event.confidence) || !isFiniteBox(event.sourceBox)) {
+    if (
+      !isOptionalConfidence(event.confidence) || !isFiniteBox(event.sourceBox) ||
+      (event.needsReview !== undefined && typeof event.needsReview !== "boolean")
+    ) {
       issues.push(
         issue(
           "invalid_event_metadata",

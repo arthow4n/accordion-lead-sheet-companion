@@ -3,6 +3,7 @@ import {
   buildPhotoDraft,
   parseBarChords,
   replaceBarChords,
+  reviewSmallPrint,
 } from "../../src/lib/score/photoDraft.ts";
 import { parseHumdrumScore } from "../../src/lib/score/humdrumParser.ts";
 import { OMR_TOKEN_IDS, scoreTokenCells } from "../../src/lib/score/omrTokenizer.ts";
@@ -127,4 +128,34 @@ test("an incomplete low-resolution page does not masquerade as a usable full rea
   expect(draft.measures).toHaveLength(1);
   expect(draft.measures[0].harmonies).toEqual([]);
   expect(draft.measures[0].sourceBox?.width).toBe(600);
+});
+test("only explicit review can reopen small-print crops and all readings stay marked", () => {
+  const raw = { ...input(), caution: "small-print" as const };
+  const checked = reviewSmallPrint(raw);
+  const draft = buildPhotoDraft(checked, "Study");
+  expect(raw.caution).toBe("small-print");
+  expect(draft.measures).toHaveLength(4);
+  expect(draft.issues.map((i) => i.measureId)).toEqual(["bar0", "bar1", "bar2", "bar3"]);
+  expect(validateScoreDocument(draft).valid).toBe(true);
+  expect(reviewSmallPrint({ ...raw, usedFallback: true }).caution).toBe("small-print");
+  expect(reviewSmallPrint({ ...raw, caution: "dense-page" }).caution).toBe("dense-page");
+});
+test("inconsistent optical signatures never become right-hand advice by default", () => {
+  const scan = input();
+  const model = parseHumdrumScore(
+    "*k[f#c#]\n*M4/4\n1f\tF:maj\n=\n1d\tD:maj\n!!linebreak\n*k[b-]\n1b-\tB-:maj\n=\n1e\tE:min",
+    { readings: [] },
+  );
+  expect(model.measures.map((m) => m.key?.fifths)).toEqual([2, 2, -1, -1]);
+  const original = replaceBarChords(buildPhotoDraft(scan, "Study"), "bar1", "Gm");
+  const guarded = buildPhotoDraft(scan, "Study", model, original);
+  expect(guarded.measures.every((m) => m.melody.length === 0 && m.manualHold && !m.key)).toBe(true);
+  expect(guarded.measures[1].harmonies[0].raw).toBe("Gm");
+  const inspect = buildPhotoDraft(scan, "Study", model, guarded, true);
+  expect(
+    inspect.measures.every((m) => m.melody[0].needsReview && m.manualHold && !m.key && !m.time),
+  ).toBe(true);
+  expect(inspect.measures[1].harmonies[0].raw).toBe("Gm");
+  expect(inspect.issues.filter((i) => i.code === "low_melody_confidence")).toHaveLength(4);
+  expect(validateScoreDocument(inspect).valid).toBe(true);
 });

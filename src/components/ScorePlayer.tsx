@@ -1,3 +1,4 @@
+import { noteNeedsCheck } from "../lib/score/photoDraft.ts";
 import { useMemo, useState } from "react";
 import { CircleAlert, Repeat2, Undo2 } from "lucide-react";
 import type { CbaMelodyPathStep, ChordDetail, NoteSpelling, ViewMode } from "../types/index.ts";
@@ -267,7 +268,7 @@ export function ScorePlayer(
                   {showMap ? "Hide" : "Show"} right-hand map
                 </button>
                 {showMap && activeSteps[active] && !activeSteps[active].rest &&
-                  (current.measure.melody[active]?.confidence ?? 1) >= .85 &&
+                  !current.measure.melody.some(noteNeedsCheck) &&
                   (
                     <CbaMelodyMiniMap
                       path={activeSteps}
@@ -282,7 +283,9 @@ export function ScorePlayer(
             )}
             {treble && current.measure.melody.length > 0 && !activeSteps.length && (
               <p className="text-sm text-amber-200">
-                No complete right-hand path fits the selected rows. Check the printed notes.
+                {current.measure.melody.some(noteNeedsCheck)
+                  ? "Check the marked notes to see the right-hand guide for this bar."
+                  : "No complete right-hand path fits the selected rows. Check the printed notes."}
               </p>
             )}
             <div

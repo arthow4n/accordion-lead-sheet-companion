@@ -1,5 +1,6 @@
 import type {
   HarmonyEvent,
+  MelodyEvent,
   ScoreDocument,
   ScoreIssue,
   ScoreMeasure,
@@ -14,6 +15,37 @@ function normalized(raw: string) {
   return normalizeChordLookupCandidates([raw]).chords[0];
 }
 
+export function noteNeedsCheck(event: MelodyEvent) {
+  return !!event.needsReview || (event.confidence ?? 1) < .85;
+}
+
+/** Decoder scores apply to individual cells. A confidently mistaken key can
+ * affect the whole page. A real modulation is possible, so offer inspection
+ * without ever choosing the most frequent key or inserting accidentals. */
+export function melodyCaution(scan: ScorePhotoPreprocessingResult, model: ScoreDocument) {
+  const keys = new Set(model.measures.flatMap((m) => m.key ? [m.key.fifths] : []));
+  if (keys.size > 1) return "The reader found different key signatures across the page.";
+  if (scan.staves.some((staff) => staff.lineSpacing < 7.5)) {
+    return "The print is too small to trust individual pitches.";
+  }
+  return "";
+}
+
+/** When the player has compared the outlines to a small-print page, keep
+ * the crops available. No chord reading from that page is auto-confirmed. */
+export function reviewSmallPrint(
+  scan: ScorePhotoPreprocessingResult,
+): ScorePhotoPreprocessingResult {
+  if (scan.usedFallback || scan.caution !== "small-print" || scan.layout.measures.length < 2) {
+    return scan;
+  }
+  return {
+    ...scan,
+    caution: undefined,
+    symbols: scan.symbols?.map((mark) => ({ ...mark, review: true })),
+  };
+}
+
 /** A photograph is useful even if very little can be read. The page supplies
  * bar identity, the print pass supplies chord changes, and the optional model
  * can add a melody, rhythm and a second reading of the printed changes. */
@@ -22,7 +54,12 @@ export function buildPhotoDraft(
   title: string,
   model?: ScoreDocument,
   previous?: ScoreDocument,
+  inspectEstimates = false,
 ): ScoreDocument {
+  const caution = model && melodyCaution(scan, model);
+  if (caution && !inspectEstimates) {
+    return buildPhotoDraft(scan, title, undefined, previous);
+  }
   const page = scan.layout.page;
   const sourceOnly = scan.usedFallback || !!scan.caution;
   const layout = sourceOnly ? createInitialPhotoLayout(page.width, page.height) : scan.layout;
@@ -89,18 +126,24 @@ export function buildPhotoDraft(
     if (candidate && (invalid || unreliable)) {
       report("unreadable_rhythm", "Notes or rhythm unclear. Follow the print for this bar.", true);
     } else if (candidate?.melody.length) {
-      measure.time = candidate.time;
-      measure.key = candidate.key;
+      measure.time = caution ? undefined : candidate.time;
+      measure.key = caution ? undefined : candidate.key;
       measure.melody = candidate.melody.map((event, i) => ({
         ...event,
+        needsReview: caution ? true : undefined,
         id: id + "-note-" + i,
         sourceBox: box,
       }));
-      measure.manualHold = !candidate.time;
-      if (measure.melody.some((e) => (e.confidence ?? 1) < .85)) {
-        report("low_melody_confidence", "Check the marked notes against the print.");
+      measure.manualHold = !measure.time;
+      if (measure.melody.some(noteNeedsCheck)) {
+        report(
+          "low_melody_confidence",
+          caution
+            ? "Verify every pitch and accidental before using the button guide."
+            : "Check the marked notes against the print.",
+        );
       }
-      if (candidate.navigation.length) {
+      if (!caution && candidate.navigation.length) {
         measure.navigation = candidate.navigation;
         report("ambiguous_navigation", "Check the repeat or ending here.");
       }
@@ -123,7 +166,7 @@ export function buildPhotoDraft(
     const original = previous?.measures.find((m) => m.id === id);
     const manual = original?.chordsConfirmed;
     const choices = manual ? original.harmonies : visible;
-    const predicted = candidate?.harmonies ?? [];
+    const predicted = caution ? [] : candidate?.harmonies ?? [];
     const sameCount = predicted.length === choices.length && !invalid && !unreliable;
     const agrees = sameCount && predicted.every((c, i) => normalized(c.raw) === choices[i].raw);
     if (!manual) {
@@ -131,7 +174,7 @@ export function buildPhotoDraft(
         const alternative = predicted.map((h) => normalized(h.raw)).filter(Boolean).join(" ");
         report(
           "chord_disagreement",
-          alternative
+          alternative && visible.length
             ? "The note reader suggests " + alternative + ". Check the printed chord."
             : "The two readings disagree. Check the printed chord.",
         );

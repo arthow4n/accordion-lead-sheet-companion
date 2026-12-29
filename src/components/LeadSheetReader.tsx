@@ -1,3 +1,4 @@
+import { noteNeedsCheck } from "../lib/score/photoDraft.ts";
 import React, { useMemo, useState } from "react";
 import { ExternalLink, Link2, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type {
@@ -305,24 +306,36 @@ export const LeadSheetReader: React.FC<LeadSheetReaderProps> = ({
     const byPerformance = new Map<number, CbaMelodyPathStep[]>();
     if (scoreGuidanceBlocked || !scoreMeasures.length) return byPerformance;
 
-    const events = scoreMeasures.flatMap(({ ref, measure }) =>
-      measure.melody.map((event) => ({
-        ...event,
-        id: `${ref.performanceIndex}::${event.id}`,
-      }))
-    );
-    const solved = solveCbaMelodyPath(events, {
-      maxRows: cbaGripMode === "root_3row" ? 3 : 5,
-      transpositionSemitones: scoreTranspositionSemitones,
-    });
-    if (solved.status !== "ok") return byPerformance;
-
-    let stepIndex = 0;
-    for (const { ref, measure } of scoreMeasures) {
-      const steps = solved.steps.slice(stepIndex, stepIndex + measure.melody.length);
-      stepIndex += measure.melody.length;
-      byPerformance.set(ref.performanceIndex, steps);
+    // Keep an uncertain or out-of-range bar out of neighbouring fingerings.
+    // Solve connected verified phrases first. Fall back to independent bars
+    // when the instrument range or a tie prevents a complete path.
+    const solve = (visits: typeof scoreMeasures) => {
+      if (!visits.length) return;
+      const events = visits.flatMap(({ ref, measure }) =>
+        measure.melody.map((event) => ({ ...event, id: ref.performanceIndex + "::" + event.id }))
+      );
+      const solved = solveCbaMelodyPath(events, {
+        maxRows: cbaGripMode === "root_3row" ? 3 : 5,
+        transpositionSemitones: scoreTranspositionSemitones,
+      });
+      if (solved.status !== "ok") {
+        if (visits.length > 1) { for (const visit of visits) solve([visit]); }
+        return;
+      }
+      let stepIndex = 0;
+      for (const { ref, measure } of visits) {
+        const steps = solved.steps.slice(stepIndex, stepIndex + measure.melody.length);
+        stepIndex += measure.melody.length;
+        byPerformance.set(ref.performanceIndex, steps);
+      }
+    };
+    let start = 0;
+    for (const [i, { measure }] of scoreMeasures.entries()) {
+      if (measure.melody.length && !measure.melody.some(noteNeedsCheck)) continue;
+      solve(scoreMeasures.slice(start, i));
+      start = i + 1;
     }
+    solve(scoreMeasures.slice(start));
     return byPerformance;
   }, [cbaGripMode, scoreGuidanceBlocked, scoreMeasures, scoreTranspositionSemitones]);
 

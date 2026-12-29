@@ -33,7 +33,7 @@ try {
   );
   const rows = report.data.result as Awaited<ReturnType<typeof photoCases>>;
   console.table(rows);
-  assert.equal(rows.length, 29);
+  assert.equal(rows.length, 31);
   for (const row of rows) {
     const label = row.page + " / " + row.view;
     assert.ok(row.layout || row.warning, "Unflagged layout problem in " + label);

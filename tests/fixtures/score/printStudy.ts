@@ -19,11 +19,19 @@ export const changes = [
 ];
 
 export function printStudy(
-  { font = "bold 30px sans-serif", grand = false, empty = false, labels, lyrics = false }: {
+  {
+    font = "bold 30px sans-serif",
+    grand = false,
+    empty = false,
+    labels,
+    lyrics = false,
+    boundaries = false,
+  }: {
     font?: string;
     grand?: boolean;
     empty?: boolean;
     lyrics?: boolean;
+    boundaries?: boolean;
     labels?: string[][];
   } = {},
 ) {
@@ -46,10 +54,24 @@ export function printStudy(
       for (let bar = 0; bar <= 4; bar++) {
         const x = 60 + bar * 360;
         if (bar || grand) ctx.fillRect(x, y0, 2, (grand ? 163 : 0) + gap * 4 + 1);
+        if (boundaries && bar === 2) ctx.fillRect(x + 9, y0, 2, gap * 4 + 1);
         if (bar === 4) break;
         const index = row * 4 + bar;
         const notes = [1, 4, 0, 2, 6, 3, 7, 5, 8, 2, 3, 6, 8, 5, 6, 3];
+        if (boundaries) {
+          // A hollow note whose stem spans all four spaces.
+          ctx.beginPath();
+          ctx.ellipse(x + 46, y + 56, 10, 6, -.35, 0, Math.PI * 2);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillRect(x + 55, y, 2, 55);
+          // A detached dot below the label must not separate its suffix.
+          ctx.beginPath();
+          ctx.arc(x + 63, y - 7, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         for (let n = 0; n < 4; n++) {
+          if (boundaries && n < 2) continue;
           const pitch = notes[(index * 3 + n + stave) % 16],
             py = y + pitch * gap / 2,
             nx = x + 55 + n * 82;

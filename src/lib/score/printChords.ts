@@ -74,11 +74,21 @@ function marks(band: Band): Bounds[] {
   }
   const groups: Bounds[] = [];
   for (const b of components.sort((a, b) => a.left - b.left)) {
-    const prev = groups.at(-1);
-    if (
-      prev && b.left - prev.right <= spacing * .53 && b.top <= prev.bottom + spacing * .45 &&
-      b.bottom >= prev.top - spacing * .45
-    ) {
+    // Staff fragments and rhythm dots can fall horizontally between the
+    // root and its suffix. Keep looking on the same baseline past them.
+    let prev: Bounds | undefined;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i];
+      if (b.left - g.left > spacing * 14) break;
+      if (
+        b.left - g.right <= spacing * .53 && b.top <= g.bottom + spacing * .45 &&
+        b.bottom >= g.top - spacing * .45
+      ) {
+        prev = g;
+        break;
+      }
+    }
+    if (prev) {
       prev.right = Math.max(b.right, prev.right);
       prev.top = Math.min(b.top, prev.top);
       prev.bottom = Math.max(b.bottom, prev.bottom);

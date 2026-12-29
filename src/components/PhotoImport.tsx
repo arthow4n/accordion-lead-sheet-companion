@@ -7,7 +7,12 @@ import type {
   ScorePhotoPreprocessingResult,
 } from "../types/score.ts";
 import { areOmrModelsReady } from "../lib/score/omrClient.ts";
-import { buildPhotoDraft, replaceBarChords } from "../lib/score/photoDraft.ts";
+import {
+  buildPhotoDraft,
+  melodyCaution,
+  replaceBarChords,
+  reviewSmallPrint,
+} from "../lib/score/photoDraft.ts";
 import { chordSheetText, scoreSong } from "../lib/score/scoreSong.ts";
 import { validateScoreDocument } from "../lib/score/validation.ts";
 import {
@@ -45,7 +50,8 @@ export function PhotoImport(
   const [busy, setBusy] = useState("Reading printed chords…");
   const [error, setError] = useState("");
   const [download, setDownload] = useState(false);
-  const [melodyRead, setMelodyRead] = useState(false);
+  const [reading, setReading] = useState<ScoreDocument>();
+  const [inspect, setInspect] = useState(false);
   const [title, setTitle] = useState(() => file.name.replace(/\.[^.]+$/, "") || "Score photo");
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState<string | null>(null);
@@ -114,6 +120,8 @@ export function PhotoImport(
   }
 
   const sourceOnly = scan.usedFallback || !!scan.caution;
+  const canCheckLayout = scan.caution === "small-print" && !scan.usedFallback &&
+    scan.layout.measures.length > 1;
   const input = value ?? chordText(doc.measures[index]);
   const invalid = !!barInputError(input);
   const draft = value === null || invalid
@@ -123,6 +131,7 @@ export function PhotoImport(
   const count = draft.measures.reduce((n, m) => n + m.harmonies.length, 0);
   const notes = draft.measures.reduce((n, m) => n + m.melody.length, 0);
   const needsPhoto = !count && !notes;
+  const caution = reading && melodyCaution(scan, reading);
   const previewOnly = needsPhoto && !keep;
   const select = (next: number, confirmed = false) => {
     if (invalid) return;
@@ -146,6 +155,16 @@ export function PhotoImport(
         Math.min(index + 1, doc.measures.length - 1),
       true,
     );
+  const reviewBoxes = (choice?: number) => {
+    if (!canCheckLayout || input.trim()) return;
+    const checked = reviewSmallPrint(scan);
+    const updated = buildPhotoDraft(checked, title);
+    setScan(checked);
+    setDoc(updated);
+    setIndex(choice ?? pendingBars(updated)[0] ?? 0);
+    setValue(null);
+    panel.current?.scrollTo(0, 0);
+  };
   const adjust = (layout: ScorePhotoLayout) => {
     const measures = draft.measures.map((m, i) => ({ ...m, sourceBox: layout.measures[i].box }));
     setScan({ ...scan, layout });
@@ -170,7 +189,7 @@ export function PhotoImport(
       if (request.signal.aborted) return;
       const updated = buildPhotoDraft(scan, title, model, draft);
       setDoc(updated);
-      setMelodyRead(true);
+      setReading(model);
       setValue(null);
       setIndex(pendingBars(updated)[0] ?? 0);
       panel.current?.scrollTo(0, 0);
@@ -217,14 +236,26 @@ export function PhotoImport(
                 {scan.caution ? "The page may be incomplete." : "No clear staff lines found."}
               </p>
               <p className="text-sm text-zinc-300">
-                Try a closer, sharper photo. You can also play from this page or enter the changes
-                below.
+                {canCheckLayout
+                  ? "Small print. Check that the boxes cover every bar, or retake a closer photo."
+                  : "Try a closer, sharper photo. You can also play from this page or enter the changes below."}
               </p>
+              {canCheckLayout && (
+                <button
+                  className="tool-button w-full"
+                  type="button"
+                  disabled={!!input.trim()}
+                  onClick={() => reviewBoxes()}
+                >
+                  Review {scan.layout.measures.length} detected bars
+                </button>
+              )}
               <GuidedPhotoPreview
                 file={file}
-                layout={draft.photoLayout}
+                layout={canCheckLayout ? scan.layout : draft.photoLayout}
                 image={image}
-                showMeasureBoxes={false}
+                showMeasureBoxes={canCheckLayout && !input.trim()}
+                onSelect={reviewBoxes}
               />
               <button className="tool-button w-full" onClick={onRetake}>
                 Retake or choose another
@@ -248,6 +279,29 @@ export function PhotoImport(
           )
           : (
             <>
+              {caution && (
+                <div className="space-y-2 rounded-xl border border-amber-700 p-3 text-sm text-amber-100">
+                  <p role="status">
+                    {caution} {inspect
+                      ? "Check each bar before using its right-hand guide."
+                      : "Use the printed melody. Note estimates are off."}
+                  </p>
+                  <button
+                    className="tool-button w-full"
+                    type="button"
+                    disabled={invalid}
+                    onClick={() => {
+                      const revised = buildPhotoDraft(scan, title, reading, draft, !inspect);
+                      setDoc(revised);
+                      setValue(null);
+                      setInspect(!inspect);
+                      setIndex(pendingBars(revised)[0] ?? 0);
+                    }}
+                  >
+                    {inspect ? "Use printed melody" : "Inspect note estimates"}
+                  </button>
+                </div>
+              )}
               <div className="flex justify-between items-center gap-2 text-sm">
                 <span className="font-medium tabular-nums">
                   {doc.measures.length} bars · {count}{" "}
@@ -329,7 +383,7 @@ export function PhotoImport(
                   />
                 )}
               </fieldset>
-              {!busy && !melodyRead && (
+              {!busy && !reading && (
                 <button
                   className="tool-button w-full"
                   type="button"
@@ -340,7 +394,7 @@ export function PhotoImport(
                 </button>
               )}
               <p className="text-xs leading-relaxed text-zinc-400">
-                {melodyRead
+                {reading
                   ? "Model estimates. Check the notes, repeats and timing against the printed music."
                   : "Chords are in reading order. Optional melody recognition reads the upper staff on this device."}
               </p>

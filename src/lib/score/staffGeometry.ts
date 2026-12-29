@@ -48,22 +48,46 @@ function verticalStrokes(page: InkPage, line: StaffLineFit, joinsBelow: boolean)
           if (ink(dy * shear + gap * side, dy + gap * side * line.slope) >= 60) neighbours++;
         }
       }
-      if (hits < 19 || neighbours > 1) continue;
+      if (hits < 19) continue;
       if ((!joinsBelow && hit(2.23) > 50 && hit(2.4) > 50) || (hit(-2.23) > 50 && hit(-2.4) > 50)) {
         continue;
       }
-      // A note on either outside line can look exactly like a four-space
-      // stroke. Check both sides of each endpoint for the attached oval.
-      let head = 0;
+      // A narrow double bar has a second stroke consistently spanning all
+      // four spaces. It should not be mistaken for an attached notehead.
+      const sideInk = (side: number, space: number) => {
+        const dy = space * step;
+        return ink(dy * shear + gap * side, dy + gap * side * line.slope);
+      };
+      // A note on either outside line or space can look exactly like a
+      // four-space stroke. Include the far rim of a hollow notehead.
+      let head = 0, near = false;
       for (const end of [-1, 1]) {
-        for (const offset of [1.73, 2.26, 2.48]) {
-          const dy = end * offset * step;
-          for (const dx of [-.65, -.4, .4, .65]) {
-            if (ink(dy * shear + gap * dx, dy + gap * dx * line.slope) > 62) head++;
+        for (const offset of [1.24, 1.48, 1.73, 1.82, 2.26, 2.48]) {
+          // A sample within a pixel and a half of a rule can just be a
+          // blurred staff line at low resolution.
+          if (Math.min(Math.abs(2 - offset), offset - 1) * gap < 1.5) continue;
+          for (const dx of [-1.06, -.87, -.65, -.4, .4, .65, .87, 1.06]) {
+            if (sideInk(dx, end * offset) > 62) {
+              head++;
+              if (Math.abs(dx) <= .65) near = true;
+            }
           }
         }
       }
-      if (head >= 2) continue;
+      if ((near && head >= 3) || neighbours > 1) {
+        const parallel = (side: number) => {
+          let spaces = 0, separation = 0;
+          for (let j = 0; j < 20; j++) {
+            const y = (j - 9.5) / 5;
+            if (Math.max(sideInk(side - .48 / gap, y), sideInk(side + .48 / gap, y)) >= 55) {
+              spaces++;
+            }
+            if (sideInk(side / 2, y) < 38) separation++;
+          }
+          return spaces >= 19 && separation >= 9;
+        };
+        if (![-.72, -.55, -.4, .4, .55, .72].some(parallel)) continue;
+      }
       const score = hits + darkness / 1000 - neighbours - Math.abs(i) / search * .5;
       if (!best || score > best.score) best = { x, shear, score };
     }
