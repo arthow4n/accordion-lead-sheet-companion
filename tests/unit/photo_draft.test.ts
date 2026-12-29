@@ -6,6 +6,12 @@ import {
   reviewSmallPrint,
 } from "../../src/lib/score/photoDraft.ts";
 import { parseHumdrumScore } from "../../src/lib/score/humdrumParser.ts";
+import {
+  barAtCaret,
+  editPhotoBoundary,
+  readBarList,
+  replaceBarList,
+} from "../../src/lib/score/photoEdits.ts";
 import { OMR_TOKEN_IDS, scoreTokenCells } from "../../src/lib/score/omrTokenizer.ts";
 import { validateScoreDocument } from "../../src/lib/score/validation.ts";
 import type { ScorePhotoPreprocessingResult } from "../../src/types/score.ts";
@@ -158,4 +164,78 @@ test("inconsistent optical signatures never become right-hand advice by default"
   expect(inspect.measures[1].harmonies[0].raw).toBe("Gm");
   expect(inspect.issues.filter((i) => i.code === "low_melody_confidence")).toHaveLength(4);
   expect(validateScoreDocument(inspect).valid).toBe(true);
+});
+test("bar-list edits follow line breaks, preserve repeated changes and reject the whole invalid paste", () => {
+  const draft = buildPhotoDraft(input(), "Study");
+  const typed = "| Gm Gm | D/F# |\n| - |";
+  const updated = replaceBarList(draft, 1, typed);
+  expect(readBarList(typed, 1, 4).values).toEqual(["Gm Gm", "D/F#", ""]);
+  expect(updated.measures[0]).toBe(draft.measures[0]);
+  expect(updated.measures.map((m) => m.harmonies.map((h) => h.raw))).toEqual([
+    ["G/B"],
+    ["Gm", "Gm"],
+    ["D/F#"],
+    [],
+  ]);
+  expect(updated.measures[3].chordsConfirmed).toBe(true);
+  for (const entry of ["C | D | G | Bm", "C | | D", "C | nonsense", "C | , | Am", "C || D"]) {
+    expect(replaceBarList(draft, 1, entry)).toBe(draft);
+  }
+  expect(validateScoreDocument(updated).valid).toBe(true);
+});
+test("repair a tilted barline without moving later changes or borrowing the next staff", () => {
+  const scan = input();
+  const first = scan.layout.measures[0].box;
+  first.corners = [0, 5, 150, 20, 155, 75, 5, 60];
+  scan.symbols = [
+    { index: 0, box: { ...first, x: 10, width: 20, corners: undefined }, raw: "C" },
+    { index: 0, box: { ...first, x: 115, width: 20, corners: undefined }, raw: "G/B" },
+    { index: 1, box: { ...first, x: 172, width: 20, corners: undefined }, raw: "E7" },
+  ];
+  const draft = replaceBarChords(buildPhotoDraft(scan, "Study"), "bar3", "A7");
+  const split = editPhotoBoundary(scan, draft, 0, { kind: "split", fraction: .6 });
+  const revised = buildPhotoDraft(split, "Study", undefined, draft);
+  expect(revised.measures.map((m) => m.harmonies.map((h) => h.raw))).toEqual([
+    ["C"],
+    ["G/B"],
+    ["E7"],
+    [],
+    ["A7"],
+  ]);
+  expect(revised.measures[0].sourceBox?.corners).toEqual([0, 5, 90, 14, 95, 69, 5, 60]);
+  expect(revised.measures[1].sourceBox?.corners).toEqual([90, 14, 150, 20, 155, 75, 95, 69]);
+  expect(revised.measures[4].chordsConfirmed).toBe(true);
+  expect(validateScoreDocument(revised).valid).toBe(true);
+  expect(editPhotoBoundary(split, revised, 2, { kind: "join" })).toBe(split);
+  const merged = editPhotoBoundary(split, revised, 0, { kind: "join" });
+  const restored = buildPhotoDraft(merged, "Study", undefined, revised);
+  expect(restored.measures[0].sourceBox?.corners).toEqual(first.corners);
+  expect(restored.measures[0].harmonies.map((h) => h.raw)).toEqual(["C", "G/B"]);
+  expect(restored.measures[3].harmonies[0].raw).toBe("A7");
+  expect(validateScoreDocument(restored).valid).toBe(true);
+  for (const fraction of [-1, 0, .01, 1, NaN]) {
+    expect(editPhotoBoundary(scan, draft, 0, { kind: "split", fraction })).toBe(scan);
+  }
+});
+test("a manual correction stays in the touched region when fixing a barline", () => {
+  const scan = input();
+  const draft = replaceBarChords(buildPhotoDraft(scan, "Study"), "bar0", "Dm A7");
+  const next = editPhotoBoundary(scan, draft, 0, { kind: "split", fraction: .5 });
+  const changed = buildPhotoDraft(next, "Study", undefined, draft);
+  expect(changed.measures[0].harmonies.map((h) => h.raw)).toEqual(["Dm", "A7"]);
+  expect(changed.measures[1].harmonies).toHaveLength(0);
+  expect(changed.issues.slice(0, 2).map((i) => i.measureId)).toEqual(
+    changed.measures.slice(0, 2).map((m) => m.id),
+  );
+  const joined = editPhotoBoundary(scan, draft, 0, { kind: "join" });
+  const one = buildPhotoDraft(joined, "Study", undefined, draft);
+  expect(one.measures[0].harmonies.map((h) => h.raw)).toEqual(["Dm", "A7", "C", "C"]);
+  expect(one.measures[1].harmonies[0].raw).toBe("D/F#");
+});
+test("the cropped bar at the caret does not advance twice across printed line breaks", () => {
+  const text = "| D | Em |\n| G/B |\n- | C";
+  for (const [index, name] of ["D", "Em", "G/B", "-", "C"].entries()) {
+    expect(barAtCaret(text, text.indexOf(name))).toBe(index);
+  }
+  expect(barAtCaret("D | ", 4)).toBe(1);
 });

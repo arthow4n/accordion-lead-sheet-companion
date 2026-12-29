@@ -21,6 +21,8 @@ import {
   saveScoreAsset,
 } from "../lib/storage/songbook.ts";
 import { BarEditor, barInputError, chordText } from "./BarEditor.tsx";
+import { PhotoEdits, type PhotoTool } from "./PhotoEdits.tsx";
+import { editPhotoBoundary, replaceBarList } from "../lib/score/photoEdits.ts";
 import { useSourcePhoto } from "./PhotoSource.tsx";
 import { GuidedPhotoPreview } from "./GuidedPhotoPreview.tsx";
 import { OmrDownloadModal } from "./OmrDownloadModal.tsx";
@@ -58,6 +60,11 @@ export function PhotoImport(
   const [keep, setKeep] = useState(false);
   const [saving, setSaving] = useState(false);
   const [overview, setOverview] = useState(false);
+  const [tool, setTool] = useState<PhotoTool>();
+  const [paste, setPaste] = useState("");
+  const [undo, setUndo] = useState<
+    { scan: ScorePhotoPreprocessingResult; doc: ScoreDocument; index: number }
+  >();
   const controller = useRef<AbortController | null>(null);
   const { image } = useSourcePhoto(file);
   const panel = useRef<HTMLDivElement>(null);
@@ -123,7 +130,7 @@ export function PhotoImport(
   const canCheckLayout = scan.caution === "small-print" && !scan.usedFallback &&
     scan.layout.measures.length > 1;
   const input = value ?? chordText(doc.measures[index]);
-  const invalid = !!barInputError(input);
+  const invalid = !!barInputError(input, sourceOnly);
   const draft = value === null || invalid
     ? doc
     : replaceBarChords(doc, doc.measures[index].id, value);
@@ -135,6 +142,7 @@ export function PhotoImport(
   const previewOnly = needsPhoto && !keep;
   const select = (next: number, confirmed = false) => {
     if (invalid) return;
+    if (confirmed || value !== null) setUndo(undefined);
     const updated = confirmed ? replaceBarChords(doc, doc.measures[index].id, input) : draft;
     setDoc(updated);
     setValue(null);
@@ -166,6 +174,7 @@ export function PhotoImport(
     panel.current?.scrollTo(0, 0);
   };
   const adjust = (layout: ScorePhotoLayout) => {
+    setUndo(undefined);
     const measures = draft.measures.map((m, i) => ({ ...m, sourceBox: layout.measures[i].box }));
     setScan({ ...scan, layout });
     setDoc({ ...draft, photoLayout: layout, measures });
@@ -188,6 +197,7 @@ export function PhotoImport(
       const model = await addPhotoMelody(file, scan, request.signal, setBusy);
       if (request.signal.aborted) return;
       const updated = buildPhotoDraft(scan, title, model, draft);
+      setUndo(undefined);
       setDoc(updated);
       setReading(model);
       setValue(null);
@@ -226,6 +236,37 @@ export function PhotoImport(
       setSaving(false);
     }
   };
+  const openTool = (next: PhotoTool, initial = "") => {
+    setPaste(initial);
+    setOverview(false);
+    setTool(next);
+  };
+  if (tool) {
+    const finish = (revised: ScoreDocument, layout: ScorePhotoPreprocessingResult) => {
+      setUndo({ scan, doc: draft, index });
+      setDoc(revised);
+      setValue(null);
+      setScan(layout);
+      setTool(undefined);
+    };
+    return (
+      <div className="tray-body">
+        <PhotoEdits
+          tool={tool}
+          score={draft}
+          index={index}
+          image={image}
+          initial={paste}
+          onCancel={() => setTool(undefined)}
+          onList={(text) => finish(replaceBarList(draft, index, text), scan)}
+          onBoundary={(action) => {
+            const next = editPhotoBoundary(scan, draft, index, action);
+            finish(buildPhotoDraft(next, title, reading, draft, inspect), next);
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <>
       <div className="tray-body space-y-3" ref={panel}>
@@ -273,7 +314,7 @@ export function PhotoImport(
                 />
               </label>
               {invalid && (
-                <p role="alert" className="text-sm text-red-300">{barInputError(input)}</p>
+                <p role="alert" className="text-sm text-red-300">{barInputError(input, true)}</p>
               )}
             </>
           )
@@ -292,6 +333,7 @@ export function PhotoImport(
                     disabled={invalid}
                     onClick={() => {
                       const revised = buildPhotoDraft(scan, title, reading, draft, !inspect);
+                      setUndo(undefined);
                       setDoc(revised);
                       setValue(null);
                       setInspect(!inspect);
@@ -317,13 +359,49 @@ export function PhotoImport(
                   index={index}
                   value={input}
                   image={image}
-                  onChange={setValue}
+                  onChange={(v) => {
+                    setUndo(undefined);
+                    setValue(v);
+                  }}
+                  onPasteBars={(text) => openTool("names", text)}
                   onSelect={select}
                   onConfirm={confirm}
                   label={checks.length > 1 ? "Next check" : "Confirm"}
                 />
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    className="tray-link"
+                    onClick={() => openTool("names", invalid ? input : "")}
+                  >
+                    Enter several bars
+                  </button>
+                  <button
+                    type="button"
+                    className="tray-link"
+                    disabled={invalid}
+                    onClick={() => openTool("boxes")}
+                  >
+                    Fix barlines
+                  </button>
+                  {undo && (
+                    <button
+                      type="button"
+                      className="tray-link text-amber-200"
+                      onClick={() => {
+                        setDoc(undo.doc);
+                        setScan(undo.scan);
+                        setIndex(undo.index);
+                        setValue(null);
+                        setUndo(undefined);
+                      }}
+                    >
+                      Undo change
+                    </button>
+                  )}
+                </div>
                 <div
-                  className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-6 max-h-[150px] overflow-y-auto"
+                  className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 max-h-[150px] overflow-y-auto"
                   aria-label="All printed bars"
                 >
                   {doc.measures.map((bar, i) => {

@@ -86,6 +86,41 @@ await audit(async (s) => {
   await s.waitFor(
     "document.querySelector('[aria-label=\"All printed bars\"]')?.childElementCount===12",
   );
+  await s.run("click", "button[aria-label^='Bar 1,']");
+  await s.click("Fix barlines");
+  await s.click("Join next");
+  await s.waitFor(
+    "document.querySelector('[aria-label=\"All printed bars\"]').childElementCount===11",
+  );
+  await s.check(
+    "document.querySelector('#edit-bar').value==='D G/B'",
+    "Joined chord order changed",
+  );
+  await s.click("Fix barlines");
+  await s.click("Split here");
+  await s.waitFor(
+    "document.querySelector('[aria-label=\"All printed bars\"]').childElementCount===12",
+  );
+  await s.check("document.querySelector('#edit-bar').value==='D'", "Split lost the first label");
+  await s.run("click", "button[aria-label^='Bar 2,']");
+  await s.check("document.querySelector('#edit-bar').value==='G/B'", "Split lost the slash bass");
+  await s.click("Enter several bars");
+  await s.click("No change −");
+  await s.click("Barline |");
+  await s.waitFor("document.querySelector('[aria-label=\"Entry bar 3\"]')");
+  await s.run("fill", "#edit-range", "A7 || D");
+  await s.check(
+    "!!document.querySelector('dialog .main-action:disabled')",
+    "An empty bar silently shifted changes",
+  );
+  await s.run("fill", "#edit-range", "G/B | - | D7 D7");
+  await s.click("Apply to bars 2–4");
+  await s.check(
+    "!!document.querySelector('[aria-label=\"Bar 4, D7 D7\"]')",
+    "Repeated symbols lost",
+  );
+  await s.click("Undo change");
+  await s.check("!!document.querySelector('[aria-label^=\"Bar 4, A7\"]')", "List undo failed");
   await s.run("click", "button[aria-label^='Bar 10,']");
   await s.run("fill", "#edit-bar", "notachord");
   await s.check(

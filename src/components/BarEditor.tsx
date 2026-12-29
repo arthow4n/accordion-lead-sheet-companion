@@ -4,7 +4,8 @@ import { parseBarChords } from "../lib/score/photoDraft.ts";
 import { PhotoCrop } from "./PhotoSource.tsx";
 
 export const chordText = (m: ScoreMeasure) => m.harmonies.map((h) => h.raw).join(" ");
-export function barInputError(value: string) {
+export function barInputError(value: string, fullPage = false) {
+  if (!fullPage && /[|\n]/.test(value)) return "One bar here. Separate changes with spaces.";
   const { chords, invalid } = parseBarChords(value);
   if (invalid.length) return "Check " + invalid.join(", ") + ". Separate chords with spaces.";
   if (chords.length > 32) return "Use at most 32 changes in a bar.";
@@ -18,6 +19,7 @@ export function BarEditor(
     value,
     image,
     onChange,
+    onPasteBars,
     onSelect,
     onConfirm,
     label = "Confirm",
@@ -28,6 +30,7 @@ export function BarEditor(
     value: string;
     image?: HTMLImageElement;
     onChange: (value: string) => void;
+    onPasteBars?: (text: string) => void;
     onSelect?: (index: number) => void;
     onConfirm: () => void;
     label?: string;
@@ -87,6 +90,13 @@ export function BarEditor(
           spellCheck={false}
           value={value}
           onChange={(e) => onChange(e.currentTarget.value)}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData("text/plain");
+            if (onPasteBars && /[|\n]/.test(text.trim())) {
+              e.preventDefault();
+              onPasteBars(text);
+            }
+          }}
           placeholder="No change"
           aria-invalid={!!error}
           onKeyDown={(e) => {
