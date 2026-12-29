@@ -192,7 +192,8 @@ export function solveCompoundChord(
     explanation = `${bassBtn.label} + ${chordBtn.label}`;
   }
 
-  const isOutOfRange = isColumnOutOfRange(rootCol, accordionSize);
+  const isOutOfRange = isColumnOutOfRange(rootCol, accordionSize) ||
+    isColumnOutOfRange(chordBtn.column, accordionSize);
 
   return {
     rootButton: bassBtn,

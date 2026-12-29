@@ -2,8 +2,8 @@ import type { AccordionSize, ParsedChord, StradellaVoicing } from "../../types/i
 import { normalizePitchClass } from "../capo/transposition.ts";
 import { getNoteName } from "../capo/enharmonics.ts";
 import {
+  ACCORDION_SIZE_BOUNDS,
   createStradellaButton,
-  getCounterBassColumn,
   getStradellaColumn,
   isColumnOutOfRange,
 } from "./layout.ts";
@@ -20,31 +20,26 @@ export function solveSlashChord(
   const bassPc = normalizePitchClass(chord.bassPitchClass ?? rootPc);
   const rootCol = chord.root ? getStradellaColumn(chord.root) : getStradellaColumn(rootPc);
 
-  // 1. Candidate: Fundamental Bass
-  const fundCol = chord.bassNote ? getStradellaColumn(chord.bassNote) : getStradellaColumn(bassPc);
-  const fundDist = Math.abs(fundCol - rootCol);
-
-  // 2. Candidate: Counter-Bass
-  // Counter-bass produces bass note when placed 4 fifths flat (-4 cols from bass note fundamental column)
-  const counterCol = getCounterBassColumn(fundCol);
-  const counterDist = Math.abs(counterCol - rootCol);
-
-  // Major 3rd interval check
-  const isMajor3rd = bassPc === normalizePitchClass(rootPc + 4);
-  const is5th = bassPc === normalizePitchClass(rootPc + 7);
-
-  let useCounterBass = false;
-  if (counterDist < fundDist) {
-    useCounterBass = true;
-  } else if (counterDist === fundDist) {
-    if (isMajor3rd) {
-      useCounterBass = true;
-    } else {
-      useCounterBass = false;
+  // Every 12 columns the same pitch appears again. A written Db can be
+  // the counter-bass on A, even though its usual fundamental is far away.
+  const { minCol, maxCol } = ACCORDION_SIZE_BOUNDS[accordionSize];
+  let fundCol = getStradellaColumn(chord.bassNote ?? bassPc);
+  let counterCol = fundCol - 4;
+  let fundDist = Infinity;
+  let counterDist = Infinity;
+  for (let col = minCol; col <= maxCol; col++) {
+    const distance = Math.abs(col - rootCol);
+    if (normalizePitchClass(7 * col) === bassPc && distance < fundDist) {
+      fundCol = col;
+      fundDist = distance;
     }
-  } else {
-    useCounterBass = false;
+    if (normalizePitchClass(7 * col + 4) === bassPc && distance < counterDist) {
+      counterCol = col;
+      counterDist = distance;
+    }
   }
+  const useCounterBass = counterDist < fundDist;
+  const is5th = bassPc === normalizePitchClass(rootPc + 7);
 
   // Bass-only qualities must not be simplified with a chord button because
   // the standard button would introduce a conflicting third.
@@ -119,7 +114,8 @@ export function solveSlashChord(
       2,
     );
     const colOffset = counterCol;
-    const isOutOfRange = isColumnOutOfRange(colOffset, accordionSize);
+    const isOutOfRange = isColumnOutOfRange(colOffset, accordionSize) ||
+      isColumnOutOfRange(rootCol, accordionSize);
 
     return {
       rootButton: bassBtn,
@@ -136,7 +132,8 @@ export function solveSlashChord(
     const fingering = is5th ? "2 + 3" : "4 + 3";
     const bassBtn = createStradellaButton("bass", fundCol, spelledBass, is5th ? 2 : 4);
     const colOffset = fundCol;
-    const isOutOfRange = isColumnOutOfRange(colOffset, accordionSize);
+    const isOutOfRange = isColumnOutOfRange(colOffset, accordionSize) ||
+      isColumnOutOfRange(rootCol, accordionSize);
 
     return {
       rootButton: bassBtn,

@@ -1,5 +1,11 @@
 import type { ChordLyricSegment, LeadSheetLine } from "../../types/index.ts";
-import { isChordToken, isSectionHeaderLine, isTabStaffLine } from "./twoline.ts";
+import {
+  isChordLine,
+  isChordToken,
+  isSectionHeaderLine,
+  isTabStaffLine,
+  parseTwoLineDocument,
+} from "./twoline.ts";
 
 /**
  * Check if a line is a ChordPro directive (e.g. {title: ...}, {c: ...}, {sot})
@@ -138,6 +144,11 @@ export function parseChordProDocument(rawText: string): {
         continue;
       }
 
+      if (/^\{key:\s*[A-G][#b♯♭]?m?\s*\}$/i.test(trimmed)) {
+        i++;
+        continue;
+      }
+
       const capoMatch = trimmed.match(/^\{capo:\s*(\d+)\s*\}$/i);
       if (capoMatch) {
         capoFret = parseInt(capoMatch[1], 10);
@@ -236,6 +247,18 @@ export function parseChordProDocument(rawText: string): {
         segments,
       });
       i++;
+      continue;
+    }
+
+    // A ChordPro title or capo above a two-line chart must not turn every
+    // chord into lyrics. Delegate mixed input without consuming inline tags.
+    if (isChordLine(rawLine)) {
+      const following = rawLines[i + 1] ?? "";
+      const pair = following.trim() && !isChordLine(following) &&
+        !isChordProLine(following) && !isChordProDirective(following) &&
+        !isSectionHeaderLine(following) && !isTabStaffLine(following);
+      lines.push(...parseTwoLineDocument(pair ? rawLine + "\n" + following : rawLine));
+      i += pair ? 2 : 1;
       continue;
     }
 

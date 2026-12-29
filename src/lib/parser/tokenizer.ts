@@ -12,7 +12,12 @@ import { respellParsedChord, transposeChord } from "../capo/enharmonics.ts";
 import { solveStradellaChord } from "../stradella/solver.ts";
 import { generateCbaGrip } from "../cba/grips.ts";
 import { isChordProDocument, isChordProLine, parseChordProDocument } from "./chordpro.ts";
-import { isChordToken, isMeasureDelimiter, parseTwoLineDocument } from "./twoline.ts";
+import {
+  cleanChordToken,
+  isChordToken,
+  isMeasureDelimiter,
+  parseTwoLineDocument,
+} from "./twoline.ts";
 
 /**
  * Robust Capo Header extractor matching standard lead sheet formats across
@@ -83,7 +88,7 @@ export function enrichChord(
   cbaMode: CbaGripMode = "root_5row",
   accordionSize: AccordionSize = "120-bass",
 ): ChordDetail & { raw: string } {
-  const parsedOriginal = parseChord(rawChord);
+  const parsedOriginal = parseChord(cleanChordToken(rawChord));
   const parsedSounding = transposeChord(parsedOriginal, capoFret, keyContext);
   const stradella = solveStradellaChord(parsedSounding, accordionSize);
   const cba = generateCbaGrip(
@@ -131,14 +136,16 @@ export function enrichLeadSheetLines(
           "";
 
       // If token is measure delimiter or invalid chord, do not enrich as chord badge
-      if (!rawChord || isMeasureDelimiter(rawChord) || !isChordToken(rawChord)) {
+      const token = cleanChordToken(rawChord);
+      const parsed = isChordToken(token) ? parseChord(token) : undefined;
+      if (!parsed?.root || parsed.quality === "unknown" || isMeasureDelimiter(token)) {
         return {
-          lyric: seg.lyric || rawChord,
+          lyric: [rawChord, seg.lyric].filter(Boolean).join(" "),
         };
       }
 
       return {
-        chord: enrichChord(rawChord, capoFret, keyContext, noteSpelling),
+        chord: enrichChord(token, capoFret, keyContext, noteSpelling),
         lyric: seg.lyric,
       };
     });
@@ -201,6 +208,11 @@ export function parseLeadSheetText(
     youtubeUrl = (youtubeMatch[1] || youtubeMatch[2]).trim();
   }
 
+  const writtenKey = normalizedText.match(/^\s*\{?key:\s*([A-G][#b♯♭]?m?)\s*\}?\s*$/im)?.[1];
+  const originalKey = keyContext ??
+    (writtenKey &&
+      writtenKey[0].toUpperCase() + writtenKey.slice(1).replace("♭", "b").replace("♯", "#"));
+
   let lines: LeadSheetLine[];
 
   if (detectChordPro(normalizedText)) {
@@ -213,7 +225,7 @@ export function parseLeadSheetText(
     lines = parseTwoLineDocument(normalizedText);
   }
 
-  const enrichedLines = enrichLeadSheetLines(lines, capoFret, keyContext, noteSpelling);
+  const enrichedLines = enrichLeadSheetLines(lines, capoFret, originalKey, noteSpelling);
 
   const now = Date.now();
   return {
@@ -223,7 +235,7 @@ export function parseLeadSheetText(
     youtubeUrl,
     capoFret,
     capo: capoFret,
-    originalKey: keyContext,
+    originalKey,
     viewMode: "stradella",
     rawText: normalizedText,
     lines: enrichedLines,

@@ -216,11 +216,7 @@ export const CbaMiniCard: React.FC<CbaMiniCardProps> = ({
               const isPrimary = Boolean(activeButton);
 
               // Soft Warm Amber-Gold Root Note Beacon (Finger 1)
-              const isRoot = isPrimary && (
-                (grip.rootButtonCoord && grip.rootButtonCoord.row === rowNum &&
-                  grip.rootButtonCoord.column === col) ||
-                activeButton?.finger === 1
-              );
+              const isRoot = isPrimary && pc === soundingChord.rootPitchClass;
 
               // Check if button is an entering tone in the voice leading transition
               const isEntering = isPrimary && !isRoot && enteringSet.has(`${rowNum}-${col}`);

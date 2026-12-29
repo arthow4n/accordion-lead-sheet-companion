@@ -157,10 +157,16 @@ export function classifyChordQuality(
   qualityStr: string,
   extra: string,
 ): ChordQuality {
-  const full = normalizeUnicodeAccidentals(qualityStr + extra).toLowerCase().trim().replace(
+  const suffix = normalizeUnicodeAccidentals(qualityStr + extra).trim().replace(
     /[\s_]+/g,
     "",
   );
+  // Case is musical information here. CM7 and Cm7 use different thirds and sevenths.
+  if (suffix === "M" || /^maj(?:or)?$/i.test(suffix)) return "major";
+  if (suffix === "M7") return "major7";
+  if (suffix === "M9") return "major9";
+  if (/^M\d/.test(suffix) || /^maj(?:11|13)/i.test(suffix)) return "unknown";
+  const full = suffix.toLowerCase();
 
   // Half-diminished 7th (e.g. m7b5, m7(b5), min7b5, ø, halfdim)
   if (
@@ -189,7 +195,7 @@ export function classifyChordQuality(
 
   // Minor-major 7th (e.g. m(maj7), mMaj7, min(maj7), mM7)
   // This must precede both generic major-7th and minor classification.
-  if (/^(?:m\(maj7\)|mmaj7|min\(maj7\)|mm7)$/.test(full)) {
+  if (/^(?:m(?:in)?(?:\(maj7\)|maj7)|mm7)$/.test(full)) {
     return "minorMajor7";
   }
 
@@ -341,14 +347,15 @@ export function classifyChordQuality(
 
   // Sus4
   if (
-    full.startsWith("sus4") || full.startsWith("7sus4") || full.startsWith("9sus4") ||
+    full === "sus" || full.startsWith("sus4") || full.startsWith("7sus4") ||
+    full.startsWith("9sus4") ||
     full === "4" || full === "(4)" || full === "7(4)"
   ) {
     return "sus4";
   }
 
   // Sus2
-  if (full.startsWith("sus2") || full.startsWith("7sus2") || full === "sus") {
+  if (full.startsWith("sus2") || full.startsWith("7sus2")) {
     return "sus2";
   }
 
@@ -371,7 +378,7 @@ export function classifyChordQuality(
   }
 
   // Major Triad fallback
-  if (full === "" || full === "maj" || full === "major" || full === "m") {
+  if (full === "") {
     return "major";
   }
 

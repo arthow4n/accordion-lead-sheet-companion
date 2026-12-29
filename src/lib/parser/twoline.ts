@@ -77,7 +77,7 @@ export function cleanChordToken(token: string): string {
  * - Slash bass: /([A-G][#b]?)
  */
 const CHORD_TOKEN_REGEX =
-  /^(?:[A-G][#b♯♭]?)(?:maj(?:7|9|11|13)?|M(?:7|9|13)?|min(?:\(maj7\)|maj7|7|9|11|13)?|m(?:\(maj7\)|maj7|M7|7b5|7#5|7♭5|7♯5|7|9|11|13|6(?:\/9)?|add9)?|-7|-9|-|dim(?:7)?|°(?:7)?|o(?:7)?|0(?:7)?|ø(?:7)?|aug(?:7)?|\+(?:7)?|7sus(?:4|2)?|9sus(?:4|2)?|sus(?:4|2)?|add(?:9|2|4|11|13|#11|♯11)?|6\/9|6|5|4|7M(?:\(9\))?|alt)?(?:\([#b♯♭]?(?:add\s*)?(?:2|4|5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt)(?:,[#b♯♭]?(?:add\s*)?(?:2|4|5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt))*\)|[#b♯♭]?(?:5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt)|7|9|11|13)*(?:\/[A-G][#b♯♭]?)?$/i;
+  /^(?:[A-G][#b♯♭]?)(?:major|maj(?:7|9|11|13)?|M(?:7|9|13)?|min(?:\(maj7\)|maj7|7|9|11|13)?|m(?:\(maj7\)|maj7|M7|7b5|7#5|7♭5|7♯5|7|9|11|13|6(?:\/9)?|add9)?|-7|-9|-|dim(?:7)?|°(?:7)?|o(?:7)?|0(?:7)?|ø(?:7)?|aug(?:7)?|\+(?:7)?|7sus(?:4|2)?|9sus(?:4|2)?|sus(?:4|2)?|add(?:9|2|4|11|13|#11|♯11)?|6\/9|6|5|4|7M(?:\(9\))?|alt)?(?:\([#b♯♭]?(?:add\s*)?(?:2|4|5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt)(?:,[#b♯♭]?(?:add\s*)?(?:2|4|5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt))*\)|[#b♯♭]?(?:5|b5|#5|♭5|♯5|9|b9|#9|♭9|♯9|11|#11|♯11|13|b13|#13|♭13|♯13|alt)|7|9|11|13)*(?:\/[A-G][#b♯♭]?)?$/i;
 
 /**
  * Rootless jazz alterations commonly used in lead sheets (e.g. 13b9, 7b9, 7#11, m7b5)
@@ -90,7 +90,7 @@ const ROOTLESS_CHORD_REGEX =
  */
 export function isChordToken(token: string): boolean {
   const clean = cleanChordToken(token);
-  if (!clean) return false;
+  if (!clean || clean.length > 48 || /\d{3}|[579]{2}/.test(clean)) return false;
   if (isMeasureDelimiter(clean)) return false;
 
   return CHORD_TOKEN_REGEX.test(clean) || ROOTLESS_CHORD_REGEX.test(clean);
@@ -105,7 +105,7 @@ export function isTabStaffLine(line: string): boolean {
   if (!trimmed) return false;
 
   // 1. Labeled tab line (e.g. e|---, E |---, B|---, G|--\5--, D|--x--, A|--(12)--)
-  if (/^[eBGDAE]\s*\|[-0-9pbrhsSttvvxX\\\/~^()<>\*|\s]+/i.test(trimmed)) {
+  if (/^[eBGDAE]\s*\|(?=\s*[-0-9x(])[-0-9pbrhsSttvvxX\\\/~^()<>\*|\s]+/i.test(trimmed)) {
     return true;
   }
 
@@ -169,6 +169,30 @@ export function isMetadataOrFilterLine(line: string): boolean {
   return false;
 }
 
+// Keep original character columns for syllable alignment. Compact bar lines and
+// comma-separated changes are common on phones. A comma inside C7(b9,#11)
+// belongs to the chord.
+function chartTokens(line: string): Array<{ token: string; startCol: number }> {
+  const tokens: Array<{ token: string; startCol: number }> = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i <= line.length; i++) {
+    const ch = line[i];
+    if (ch === "(") depth++;
+    if (ch === ")") depth = Math.max(0, depth - 1);
+    const bar = ch === "|" || (ch === ":" && line[i + 1] === "|");
+    if (ch !== undefined && !bar && !/\s/.test(ch) && !(ch === "," && depth === 0)) continue;
+    if (i > start) tokens.push({ token: line.slice(start, i), startCol: start });
+    if (bar) {
+      const col = i;
+      while (line[i + 1] === "|" || line[i + 1] === ":") i++;
+      tokens.push({ token: line.slice(col, i + 1), startCol: col });
+    }
+    start = i + 1;
+  }
+  return tokens;
+}
+
 /**
  * Determine if a text line is predominantly chord tokens.
  * Excludes measure delimiters (|, ||, |:, :|) from ratio calculation.
@@ -180,7 +204,7 @@ export function isChordLine(line: string): boolean {
   if (isSectionHeaderLine(line)) return false;
   if (isMetadataOrFilterLine(line)) return false;
 
-  const tokens = trimmed.split(/\s+/);
+  const tokens = chartTokens(trimmed).map(({ token }) => token);
   if (tokens.length === 0) return false;
 
   // Filter out measure delimiters so they don't penalize chord ratio
@@ -208,16 +232,7 @@ export function parseTwoLinePair(
   const chordExpanded = expandTabs(chordLine, 4);
   const lyricExpanded = expandTabs(lyricLine, 4);
 
-  const tokens: Array<{ token: string; startCol: number }> = [];
-  const tokenRegex = /\S+/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = tokenRegex.exec(chordExpanded)) !== null) {
-    tokens.push({
-      token: match[0],
-      startCol: match.index,
-    });
-  }
+  const tokens = chartTokens(chordExpanded);
 
   if (tokens.length === 0) {
     return [{ lyric: lyricExpanded }];
@@ -362,10 +377,7 @@ export function parseTwoLineDocument(rawText: string): LeadSheetLine[] {
         // Standalone chord line (e.g. Intro / Solo / Measure bar line)
         const chordExpanded = expandTabs(currentLine, 4);
         const tokens: ChordLyricSegment[] = [];
-        const tokenRegex = /\S+/g;
-        let match: RegExpExecArray | null;
-        while ((match = tokenRegex.exec(chordExpanded)) !== null) {
-          const tok = match[0];
+        for (const { token: tok } of chartTokens(chordExpanded)) {
           if (isMeasureDelimiter(tok)) {
             tokens.push({
               lyric: tok,

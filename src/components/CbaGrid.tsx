@@ -127,11 +127,7 @@ export const CbaGrid: React.FC<CbaGridProps> = ({
                 });
 
                 // Root Note Beacon (Finger 1)
-                const isRoot = isPrimary && (
-                  (grip?.rootButtonCoord && grip.rootButtonCoord.row === rowInfo.rowNumber &&
-                    grip.rootButtonCoord.column === col) ||
-                  activeButton?.finger === 1
-                );
+                const isRoot = isPrimary && pc === parsedChord.rootPitchClass;
 
                 // Entering Tone in voice leading transition
                 const isEntering = isPrimary && !isRoot &&

@@ -222,19 +222,23 @@ const ScoreMeasureCard: React.FC<ScoreMeasureCardProps> = ({
 
       <div className="flex flex-wrap items-center gap-1.5 min-h-10" aria-label="Measure harmony">
         {harmonies.length > 0
-          ? harmonies.map((harmony) => (
-            <ChordBadge
-              key={harmony.id}
-              chord={harmony.detail || harmony.raw}
-              viewMode={viewMode}
-              cbaDisplayMode={cbaDisplayMode}
-              stradellaDisplayMode={stradellaDisplayMode}
-              noteSpelling={noteSpelling}
-              onSelectChord={onSelectChord}
-              active={isChordActive(harmony.detail || harmony.raw, selectedChord)}
-              stradellaTransition={harmony.stradellaTransition}
-            />
-          ))
+          ? harmonies.map((harmony) =>
+            !harmony.detail
+              ? <span key={harmony.id} className="text-amber-300">{harmony.raw} · check</span>
+              : (
+                <ChordBadge
+                  key={harmony.id}
+                  chord={harmony.detail || harmony.raw}
+                  viewMode={viewMode}
+                  cbaDisplayMode={cbaDisplayMode}
+                  stradellaDisplayMode={stradellaDisplayMode}
+                  noteSpelling={noteSpelling}
+                  onSelectChord={onSelectChord}
+                  active={isChordActive(harmony.detail || harmony.raw, selectedChord)}
+                  stradellaTransition={harmony.stradellaTransition}
+                />
+              )
+          )
           : <span className="text-xs text-zinc-500">No chord symbol</span>}
       </div>
 

@@ -212,8 +212,7 @@ export const ChordBadge: React.FC<ChordBadgeProps> = ({
   // Classification for clean Stradella view
   const isSlash = Boolean(
     chord.soundingChord?.bassNote ||
-      chord.originalChord?.bassNote ||
-      soundingChordName.includes("/"),
+      chord.originalChord?.bassNote,
   );
 
   const isCompound = Boolean(
@@ -244,7 +243,9 @@ export const ChordBadge: React.FC<ChordBadgeProps> = ({
   }
 
   // Base root for slash chords (e.g. "C" from "C/B")
-  const slashBaseChord = isSlash ? soundingChordName.split("/")[0] : soundingChordName;
+  const slashBaseChord = isSlash
+    ? soundingChordName.replace(/\/[A-G][b#]?$/, "")
+    : soundingChordName;
 
   // Format chord button label with proper capitalization for compound recipe
   let formattedChordBtn = chord.stradella?.chordButton?.note || chordButton;
@@ -468,13 +469,7 @@ export const ChordBadge: React.FC<ChordBadgeProps> = ({
                   const isPrimary = activeButtons.some(
                     (b) => b.row === rowNum && b.column === col,
                   );
-                  const isRoot = isPrimary && (
-                    (chord.cba?.rootButtonCoord &&
-                      chord.cba.rootButtonCoord.row === rowNum &&
-                      chord.cba.rootButtonCoord.column === col) ||
-                    activeButtons.find((b) => b.row === rowNum && b.column === col)
-                        ?.finger === 1
-                  );
+                  const isRoot = isPrimary && pc === chord.soundingChord?.rootPitchClass;
                   const isEntering = isPrimary && !isRoot &&
                     enteringSet.has(`${rowNum}-${col}`);
                   const isJamFillDot = !isPrimary && jamFillPcs.has(pc);

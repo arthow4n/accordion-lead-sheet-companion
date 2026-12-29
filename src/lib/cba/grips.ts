@@ -345,8 +345,8 @@ export function generateCbaGrip(
     fingeringPattern,
     centroidColumn: centroid,
     centroidRow,
-    isRootGrip: inversion === 0,
-    rootButtonCoord: inversion === 0 ? coords[0] : undefined,
+    isRootGrip: inversion === 0 && getPitchClass(invertedNotes[0]) === parsed.rootPitchClass,
+    rootButtonCoord: coords.find((button) => getPitchClass(button.note) === parsed.rootPitchClass),
     inversion,
   };
 }
@@ -365,11 +365,14 @@ export function generateCanonicalRootGrip(
   triadFingering: "1-2-4" | "2-3-5" = "1-2-4",
 ): CbaGrip {
   const parsed = typeof chordInput === "string" ? parseChord(chordInput) : chordInput;
-  const rootPc = parsed.rootPitchClass;
-  const baseRow = getCbaRowForPitchClass(rootPc);
+  const chordNotes = getChordNotes(parsed, noteSpelling);
+  // Four-button ninth voicings leave the root to the bass. Place the actual
+  // first note (the third) on the keyboard, without inventing a root button.
+  const anchorPc = getPitchClass(chordNotes[0]);
+  const baseRow = getCbaRowForPitchClass(anchorPc);
 
   // Find root position nearest targetColumnCenter
-  const rootPositions = getCbaPositionsForNote(rootPc).filter((p) => p.row === baseRow);
+  const rootPositions = getCbaPositionsForNote(anchorPc).filter((p) => p.row === baseRow);
   const rootPos = rootPositions.reduce(
     (prev, curr) =>
       Math.abs(curr.column - targetColumnCenter) < Math.abs(prev.column - targetColumnCenter)
@@ -378,7 +381,6 @@ export function generateCanonicalRootGrip(
     rootPositions[0] || { row: baseRow, column: targetColumnCenter },
   );
 
-  const chordNotes = getChordNotes(parsed, noteSpelling);
   const coords: CbaButtonCoord[] = [
     createCbaButtonCoord(rootPos.row, rootPos.column, chordNotes[0], 1),
   ];
@@ -436,8 +438,8 @@ export function generateCanonicalRootGrip(
     fingeringPattern,
     centroidColumn: centroid,
     centroidRow,
-    isRootGrip: true,
-    rootButtonCoord: coords[0],
+    isRootGrip: anchorPc === parsed.rootPitchClass,
+    rootButtonCoord: anchorPc === parsed.rootPitchClass ? coords[0] : undefined,
     inversion: 0,
   };
 }

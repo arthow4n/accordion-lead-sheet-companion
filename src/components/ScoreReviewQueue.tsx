@@ -13,6 +13,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { normalizeChordLookupCandidates } from "../lib/lookup/lookupParser.ts";
 import type { PitchStep, ScoreDocument } from "../types/score.ts";
 import {
   cycleNoteAccidental,
@@ -80,6 +81,7 @@ export const ScoreReviewQueue: React.FC<ScoreReviewQueueProps> = ({
       setEditingChordMeasureId(null);
       return;
     }
+    if (!normalizeChordLookupCandidates([chordInputValue]).chords.length) return;
     const updated = updateMeasureChord(session.document, measureId, chordInputValue);
     handleApplyChange(updated);
     setEditingChordMeasureId(null);
@@ -206,8 +208,11 @@ export const ScoreReviewQueue: React.FC<ScoreReviewQueueProps> = ({
                             type="text"
                             value={chordInputValue}
                             onChange={(e) => setChordInputValue(e.target.value)}
-                            placeholder="e.g. Dm7, G7"
-                            className="min-h-[44px] px-3 rounded-xl bg-zinc-900 border border-blue-500 text-sm text-white font-mono uppercase w-32"
+                            placeholder="e.g. Dm7"
+                            aria-label="Chord symbol"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            className="min-h-[44px] px-3 rounded-xl bg-zinc-900 border border-blue-500 text-sm text-white font-mono w-32"
                             autoFocus
                             onKeyDown={(e) => {
                               if (e.key === "Enter") handleSaveChord(measure.id);
@@ -216,11 +221,17 @@ export const ScoreReviewQueue: React.FC<ScoreReviewQueueProps> = ({
                           />
                           <button
                             type="button"
+                            disabled={!normalizeChordLookupCandidates([chordInputValue]).chords
+                              .length}
                             onClick={() => handleSaveChord(measure.id)}
                             className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs"
                           >
                             Save
                           </button>
+                          {chordInputValue &&
+                            !normalizeChordLookupCandidates([chordInputValue]).chords.length && (
+                            <span role="alert">Enter one chord such as G/B.</span>
+                          )}
                           <button
                             type="button"
                             onClick={() => setEditingChordMeasureId(null)}

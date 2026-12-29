@@ -7,6 +7,7 @@ import type {
   StradellaTransition,
 } from "../../types/index.ts";
 import type { HarmonyEvent } from "../../types/score.ts";
+import { normalizeChordLookupCandidates } from "../lookup/lookupParser.ts";
 import { enrichChord } from "../parser/tokenizer.ts";
 import { optimizeVoiceLeading } from "../cba/voiceLeading.ts";
 import {
@@ -62,12 +63,13 @@ export function enrichHarmonySequence(
         b.event.offset.numerator * a.event.offset.denominator || a.index - b.index
     )
     .map(({ event }) => {
-      if (event.unsupported || !event.raw.trim()) {
+      const raw = !event.unsupported && normalizeChordLookupCandidates([event.raw]).chords[0];
+      if (!raw) {
         return { ...event, issue: "invalid-chord" as const };
       }
       try {
         const detail = enrichChord(
-          event.raw,
+          raw,
           transposition,
           options.keyContext,
           options.noteSpelling || "auto",

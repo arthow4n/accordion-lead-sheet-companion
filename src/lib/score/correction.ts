@@ -207,7 +207,8 @@ export function updateMeasureChord(
   if (!measure) return cloned;
 
   const trimmed = newChord.trim();
-  const normalized = normalizeChordLookupCandidates([trimmed]).chords[0] || trimmed;
+  const normalized = normalizeChordLookupCandidates([trimmed]).chords[0];
+  if (!normalized || (harmonyId && !measure.harmonies.some((h) => h.id === harmonyId))) return doc;
 
   if (harmonyId) {
     const harmony = measure.harmonies.find((h) => h.id === harmonyId);
