@@ -5,98 +5,100 @@
 [![React 19](https://img.shields.io/badge/React-19-blue?logo=react)](https://react.dev)
 [![PWA Ready](https://img.shields.io/badge/PWA-Ready-green?logo=pwa)](https://github.com/arthow4n/accordion-lead-sheet-companion)
 
-A high-performance, mobile-first web application and progressive web app (PWA) engineered
-specifically for accordionists (Chromatic Button Accordion C-System + Stradella Bass) to read,
-transpose, and play directly from guitar/piano lead sheets with live chord diagram grips and
-hands-free stage controls.
+Read a lead sheet on your phone with a C-system chromatic button accordion and Stradella bass.
+Start with **Add**. On a first visit the picker is already open. **Try a 12-bar practice sheet**
+opens an original exercise without saving it. Returning players go back to their last saved sheet.
+
+## Choose a source
+
+| What you have | What to do | What you get |
+| --- | --- | --- |
+| A MusicXML, XML or compressed MXL file | Choose **MusicXML / MXL**, check the bar count and **Save & play** | Written notation, melody, rhythm and chord symbols for supported single-part, single-voice music |
+| A sheet of printed music | **Take photo** or **Choose photo**, then check the draft | The actual print divided into bars, with locally recognized chord symbols above the staff |
+| Chords, lyrics or ChordPro | **Paste text** or **Type chords or lyrics** | A scrolling chart, with each chord kept next to its lyric and a live capo control |
+| A single symbol or a short list | **Chord lookup**, then tap a result | A temporary button guide. Close it to return to the lookup |
+| A supported chord-site URL | **Import a link** and check the returned text | A chart you can edit before saving. Requires the online import service |
+
+Use MusicXML when you have it. The app can flag unsupported parts, voices, rhythm or navigation.
+A piano arrangement with multiple voices is a poor candidate for automatic right-hand advice.
+
+## Read a printed sheet
+
+1. Fill the frame with one page. Include the clef, the entire staff and the space above it. Use
+   even light. A close crop of one or two systems can work better than a distant full page. Use
+   JPEG, PNG or WebP if the browser cannot decode a phone photo. The file limit is 10 MiB.
+2. Compare the bar count and first changes with the original. **Check page** shows the outlines.
+   The reader follows tilted lines and groups connected staves. It looks above the upper staff for
+   familiar letter chords. It cannot infer chords from the melody, bass notes, numbered grips or
+   lyrics. A blank can also mean it missed a symbol.
+3. Tap an amber bar, check the print, enter changes with spaces and confirm. Check accidentals,
+   slash basses and repeats even on unmarked bars. **Fix barlines** can split a crop at the red
+   line or join it to the next bar on the same line. **Undo change** reverses the last repair.
+   For a run of changes, paste bar-separated text straight into the chord field or use
+   **Enter several bars**. In `Am D7 | G | - | C/E` the first bar has two changes and the third
+   has no new chord. Line breaks also separate bars. The crop follows the text cursor.
+4. **Save & play** keeps the draft and your corrections together. **Keep the photo on this device**
+   also saves the original in this browser. Otherwise the photo lasts only for this session and
+   the saved reading can be linked to the same image later. A photo without any musical data can
+   be played temporarily or saved with the image. **Use chords only** makes a separate text chart.
+5. For small print, compare the proposed boxes with the original before opening them. If detection
+   fails, keep the page as a visual reference, try a closer shot or enter what you can read.
+
+**Read melody & rhythm** is optional. The first run downloads two verified JAZZMUS models
+(187.1 MiB total) and a runtime of about 28 MB. Recognition runs on the device and can take a
+minute or more. It reads the upper staff of each detected system. If bar counts disagree, the
+affected line keeps its print. Small print or inconsistent key signatures leave note estimates
+off by default. **Inspect note estimates** lets you review those pitches before using fingering
+guidance. Recognition can still miss a note, accidental, repeat or change of harmony.
+
+## Play with both hands
+
+- Choose **Left hand**, **Right hand**, **Dual view** or **As written** at the top. In score view
+  the current and next bars stay together. Tap a chord for the button diagram. For `G/B`, the
+  left hand can play B on the counter-bass row in the G column plus the G major button. Suggested
+  combinations and alternatives depend on the chord and instrument layout.
+- **Learn** shows treble row and finger suggestions when available. R1 is the outside row and
+  fingers 1–5 start with the thumb. **Right-hand help** changes the detail. **Perform** simplifies
+  the cues. Use **Preview** or the bar counter to jump. **Loop phrase** repeats the current group.
+- **Edit** or **Check** opens the written bar. Fix its chords, select a note to change its pitch
+  or octave, or mark a rest. Save and undo from the player. The original photograph or engraved
+  source remains unchanged. Incorrect rhythm may require following the print or a corrected file.
+- Open **Setup** to transpose a score by semitones or adjust a text chart's capo. Sounding guides
+  change while the printed staff stays as written. The C-system guide offers three- and five-row
+  choices. Check the physical range and reach on your instrument.
+- For a score with timing, **Play** gives a visual count-in and follows the selected speed.
+  Untimed photo changes stay in printed order. Set **seconds per bar** for regular turns, or
+  advance manually for pickups, pauses and tempo changes. The interval is a practice aid.
+- A keyboard or compatible pedal can advance with Page Down, Right, Down or Space and go back
+  with Page Up, Left or Up. Text charts also support hands-free scrolling, touch pause and
+  automatic resume. Screen wake lock depends on device support and permission.
+
+## Songbook and privacy
+
+**Songs** searches local sheets and offers JSON backup, merge, delete and preset restore. Backups
+include the saved reading and edits. They omit original photo files and API keys. Treat exported
+songs, lyrics and score data as private. Browser storage can be cleared or evicted. Keep backups
+and original files separately. Open the installed app online before relying on its offline cache
+and complete a melody scan online first if you will need that optional reader.
+
+Local photo recognition needs no API key. Under **Online recognition options**, **Recognize with
+Gemini** submits the prepared image to Google with your own key. Choose **Save key and load models**,
+select a model and optionally adjust thinking effort. Review the resulting chord sheet before
+**Open chord sheet** and **Save & play**. Availability varies and requests may incur charges.
+**Send photo for chord lookup** uses the configured Worker and returns individual chord names
+without bar positions. Only upload material you have permission to share.
+
+The browser key is stored in this app's namespaced localStorage, masked after saving and removable
+with **Remove Gemini key**. Other code on the same origin can read localStorage. Server-side
+recognition uses the Worker's separate `GOOGLE_GENAI_API_KEY`. The device settings follow the
+[Dibwyl Gemini integration](https://github.com/arthow4n/did-it-become-what-you-like/tree/master/src/adapters/gemini).
+
+See [playing workflow and test results](docs/score-reader/playing-workflow.md) for what the reader
+could recover, what required correction and which device tests remain open. Photos attached to
+coding sessions under `.codex-attachments/` are ignored by Git.
 
 ---
 
-## 🌟 Key Features
-
-- **🪗 Stradella Bass Solver (Left Hand):**
-  - Instant mapping from written chords to Stradella buttons (Counter-bass `M3`, Fundamental bass,
-    Major, Minor, 7th, Diminished).
-  - **Minimum Physical Distance Algorithm** for slash chords (`C/E -> E_`, `G/B -> B_`,
-    `D/F# -> F#_`, `C/B -> B_` in `G` col, `Am/F# -> F#_` in `D` col).
-  - Advanced compound chord voicings (`Cmaj7 -> C + em`, `Am7 -> A + c`, `Bm7b5 -> B + dm`,
-    `C6 -> C + am`, `C9 -> C + gm`).
-  - Dynamic multi-column Circle of Fifths keyboard drawer with glowing high-contrast circular keys.
-- **🔘 CBA C-System Treble Engine (Right Hand):**
-  - 3-row core and 5-row isomorphic button coordinate layout with standardized fingering
-    recommendations (`1-2-4 / 2-3-5`).
-  - Compact section-header mini grip cards with note letters printed directly inside active buttons.
-  - Centered 5-row diagonal keyboard drawer with single-line recipe headers.
-- **⚡ Live Capo & Key Controller Bar:**
-  - Dedicated controller with quick `[ ⚡ Capo ON ]` / `[ Capo OFF ]` toggle, permanent
-    `[ ↺ Reset ]` button, and real-time sounding key calculation (`G + Capo 3 = Bb`, never `A#`).
-- **📱 Zero-Drift Segmented Mobile Layout:**
-  - Renders atomic flex-column `ChordLyricSegment` blocks
-    (`display: inline-flex; flex-direction: column;`) ensuring chords never drift over lyrics across
-    narrow phone viewports (360px–430px).
-- **🖐️ Hands-Free Stage Performance:**
-  - **Screen Wake-Lock API:** Automatically keeps phone screen awake with `visibilitychange`
-    lifecycle re-acquisition.
-  - **Delta-Time Auto-Scroll:** Smooth vertical scrolling with touch-pause gesture support and 3.5s
-    auto-resume.
-  - **Bluetooth Pedal Integration:** Hands-free 80% viewport page jumps via `PageDown`, `Space`, or
-    `ArrowDown`.
-- **📥 Universal Ingestion & Offline Songbook:**
-  - 1-tap clipboard paste with automatic capo detection and 2-line / ChordPro parser.
-  - 100% offline capability via Service Worker precache and IndexedDB local persistence
-    (`idb-keyval`).
-- **📸 Temporary Score Photo & Chord Lookup:**
-  - **Gemini Photo Recognition:** Call Google directly from the browser with your own API key,
-    discover available models, choose thinking effort, and review structured chord-sheet output.
-  - **Manual Chord List:** Fast comma/newline chord list parsing with offline local normalization
-    (`C, G/B, Am7, C/D`, `Em(maj7)/D#`).
-  - Single-overlay modal: tapping any recognized chord chip immediately opens the focused Left-Hand
-    / Right-Hand `MiniGripDrawer`.
-
----
-
-## Using a printed sheet to find accordion buttons
-
-1. Open **Import → Lookup**, then **Choose gallery** or **Take photo**.
-2. In **Gemini photo recognition**, enter your own API key, choose **Save key and load models**,
-   then select a model from your key's available models. Leave **Thinking effort** at **Model
-   default**, or choose a supported effort explicitly.
-3. Choose **Recognize with Gemini**. The browser prepares the image locally to remove metadata and
-   sends its pixels directly to Google using the official SDK and CORS.
-   It reads printed chord symbols, not melody notes. Model discovery is not a guarantee of image or
-   JSON-schema support; incompatible models report an error without silently switching models.
-4. Review **Gemini chord sheet**, then choose **Open chord sheet → Save to Songbook**. Repeated
-   chords and staff reading order are preserved. Tap chords in the saved sheet for left-hand
-   Stradella or right-hand C-System button guides.
-
-The key is stored in this app's namespaced localStorage, separately from songs and JSON exports. It
-is masked after saving and can be deleted with **Remove Gemini key**. Browser storage is readable by
-code on the same origin, including other GitHub Pages apps on that origin. Requests happen only
-after explicit model-refresh or recognition actions; scanning may incur Google API charges.
-
-This device-local key/model/thinking approach follows
-[Dibwyl's Gemini integration](https://github.com/arthow4n/did-it-become-what-you-like/tree/master/src/adapters/gemini).
-The old backend scanner remains under **Advanced: server scan** and still requires a server-side
-`GOOGLE_GENAI_API_KEY`; it is independent of direct browser Gemini recognition.
-
-For an offline alternative, enter unfamiliar symbols in **Lookup → Chord list**, separated by commas
-or newlines, then choose **Look up**. Lookup results are temporary and are cleared when the import
-dialog closes. To keep chords in the songbook, use **Manual Text**, enter bracketed symbols such as
-`[C] [Dm/B] [F7]`, and choose **Save to Songbook**.
-
-**Score file** imports MusicXML/MXL files. **Recognize Notes & Chords (Local AI)** is a separate
-photo recognition workflow with a first-use model download; it is not required for chord lookup. The
-guided photo fallback lets you supply chord labels manually and optionally retain the photo on your
-device.
-
-After local photo recognition, review the editable **Review chord sheet** against your photo. Choose
-**Use chords only**, then **Save to Songbook** to open accordion chord guides even when recognized
-melody timing needs correction. Local recognition can misread accidentals, slash basses, and
-repeated measures despite a high confidence score; review the symbols before practicing.
-
-Photos attached to coding sessions under `.codex-attachments/` are ignored by Git.
-
----
 
 ## 🛠️ Tech Stack
 
@@ -127,6 +129,8 @@ through the browser UI is stored on that device and used for direct requests to 
 | `npm run test:live` | Opt-in tests against the supported chord sites. Set `LIVE_API_BASE_URL` to exercise a running Worker |
 | `npm run test:omr` | Execute the pinned ONNX models locally. Set `OMR_MODEL_DIR` if the models are outside `models/score-reader/artifacts/` |
 | `npm run audit:ui` | Run the Chromium UI audit with `agent-browser` installed |
+| `npm run audit:photos` | Check bar placement, symbol order, missed changes and incorrect additions on 31 local views of original material with `agent-browser` |
+| `npm run audit:stress` / `npm run audit:stress:m3` | Exercise chart layout, font size, tab and gutter behavior at five phone widths with `agent-browser` |
 
 ## Production deployment
 

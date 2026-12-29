@@ -43,6 +43,7 @@ try {
       assert.ok(row.correct >= row.total * .9, "Too few clean symbols in " + label);
     }
     assert.equal(row.falseReads, 0, "Unexpected chord in " + label);
+    assert.equal(row.unflagged, 0, "Missing change outside the review queue in " + label);
   }
   const ordinary = rows.filter((row) => !["tiny", "blurred", "soft"].includes(row.view));
   const sum = (key: "correct" | "total") => ordinary.reduce((n, row) => n + row[key], 0);

@@ -1,7 +1,9 @@
 # Score reader decision and authority log
 
 This log preserves the tooling names and commands used at the time of each decision.
-See [the README](../../README.md) for current npm commands.
+See [the README](../../README.md) for current npm commands and
+[playing workflow and test results](playing-workflow.md) for current recognition limits,
+including the independent historical scan. Earlier release labels refer to their original milestones.
 
 This records the product and authority choices an implementation agent must not silently change.
 There are no pending product, license, size-policy, hosting, privacy, keyboard, or model-selection

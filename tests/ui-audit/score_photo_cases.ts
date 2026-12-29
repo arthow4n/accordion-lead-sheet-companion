@@ -113,10 +113,16 @@ export async function photoCases() {
           cropSize(bar.sourceBox).width > 40
         );
       const total = page.truth.flat().length;
-      let correct = 0, falseReads = 0;
-      const review = new Set(doc.issues.map((i) => i.measureId).filter(Boolean)).size;
+      let correct = 0, falseReads = 0, missedBars = 0, unflagged = 0;
+      const review = new Set(doc.issues.map((i) => i.measureId).filter(Boolean));
       for (const [index, bar] of doc.measures.entries()) {
         const remaining = layout ? [...page.truth[index]] : [];
+        // A whole-page warning and an unmarked gap in a playable line have
+        // different consequences. Check the actual per-bar review queue.
+        if (bar.harmonies.length < remaining.length) {
+          missedBars++;
+          if (!review.has(bar.id)) unflagged++;
+        }
         for (const candidate of bar.harmonies) {
           const i = remaining.indexOf(candidate.raw);
           if (i < 0) falseReads++;
@@ -135,7 +141,9 @@ export async function photoCases() {
         total,
         missed: total - correct,
         falseReads,
-        review,
+        missedBars,
+        unflagged,
+        review: review.size,
         ms: scan.processingTimeMs,
       });
     }
