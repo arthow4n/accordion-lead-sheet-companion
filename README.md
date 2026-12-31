@@ -31,25 +31,38 @@ A piano arrangement with multiple voices is a poor candidate for automatic right
    The reader follows tilted lines and groups connected staves. It looks above the upper staff for
    familiar letter chords. It cannot infer chords from the melody, bass notes, numbered grips or
    lyrics. A blank can also mean it missed a symbol.
-3. Tap an amber bar, check the print, enter changes with spaces and confirm. Check accidentals,
+3. If **Check matching symbols** appears, compare the small pictures. Tap any outlier to leave
+   it for later. Confirm or type one chord for all selected marks. **Ignore selected marks** is
+   for captions or directions. Check the full bar if ignoring marks leaves it empty. **Skip**
+   leaves that group alone. **Cancel all** discards the whole set of group edits before you finish.
+4. Tap an amber bar, check the print, enter changes with spaces and confirm. Check accidentals,
    slash basses and repeats even on unmarked bars. **Fix barlines** can split a crop at the red
    line or join it to the next bar on the same line. **Undo change** reverses the last repair.
    For a run of changes, paste bar-separated text straight into the chord field or use
    **Enter several bars**. In `Am D7 | G | - | C/E` the first bar has two changes and the third
    has no new chord. Line breaks also separate bars. The crop follows the text cursor.
-4. **Save & play** keeps the draft and your corrections together. **Keep the photo on this device**
+5. **Save & play** keeps the draft and your corrections together. **Keep the photo on this device**
    also saves the original in this browser. Otherwise the photo lasts only for this session and
    the saved reading can be linked to the same image later. A photo without any musical data can
    be played temporarily or saved with the image. **Use chords only** makes a separate text chart.
-5. For small print, compare the proposed boxes with the original before opening them. If detection
-   fails, keep the page as a visual reference, try a closer shot or enter what you can read.
+   A tentative label like `[?D]` stays text until you correct it.
+
+For small symbols the reader may try a closer second pass on individual staves. If the two passes
+disagree on barlines or the print is tiny, check the proposed outlines before opening the bars.
+If detection fails, keep the page as a visual reference, try a closer shot or enter what you can read.
 
 **Read melody & rhythm** is optional. The first run downloads two verified JAZZMUS models
 (187.1 MiB total) and a runtime of about 28 MB. Recognition runs on the device and can take a
 minute or more. It reads the upper staff of each detected system. If bar counts disagree, the
 affected line keeps its print. Small print or inconsistent key signatures leave note estimates
-off by default. **Inspect note estimates** lets you review those pitches before using fingering
-guidance. Recognition can still miss a note, accidental, repeat or change of harmony.
+off by default. **Inspect note estimates** lets you review those pitches.
+
+If many bars fit a different length, compare the opening bar with the time choices. Choose the
+printed time only if it holds for the whole page. For example, 3/4 and 6/8 have the same length.
+Use **Keep print** if unsure. Tap a row of notes to edit pitches or rests before saving. A single
+questioned note also has a **Confirm** button. Check the print even for unmarked estimates.
+The player withholds fingering for bars with uncertain notes and skips button advice for
+tentative chords. Recognition can still miss a note, accidental, repeat or change of harmony.
 
 ## Play with both hands
 

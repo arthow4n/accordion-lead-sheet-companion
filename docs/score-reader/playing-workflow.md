@@ -1,6 +1,6 @@
 # From a page to the music stand
 
-Observed 29 December 2026 in local Chrome for Testing on Linux. See the [player instructions](../../README.md)
+Observed 29 and 31 December 2026 in local Chrome for Testing on Linux. See the [player instructions](../../README.md)
 for the controls. **Use MusicXML for reliable event timing when available.** For a photograph,
 get the original bars on the stand first. Use the printed melody if the optional model cannot
 support a right-hand reading. Automatic transcription has not met the full photograph release
@@ -84,7 +84,7 @@ by pitch, octave and duration. A steep view introduced a high-confidence flat. T
 now flags that accidental. It also checks disagreements such as the model dropping the sharp
 from a slash bass. On the clean UI run all 12 printed chords survived and two needed checks.
 
-## One independent historical scan
+## Digitized 1914 score with numbered chords
 
 The source is N. B. Bailey's 1914 edition, Sherman, Clay & Co., San Francisco.
 [Public-domain catalogue entry, scan 80989](https://imslp.org/wiki/Bailey%27s_Ukulele_Method_%28Various%29).
@@ -124,6 +124,119 @@ bars 2 and 6, changing the model's exact count from 46 to 48.
    restored all 44 in order. **Save & play**, advancing to bar two and a reload verified the
    Stradella cues and saved changes. The cost here is transcribing the symbols once.
 
+## Letter chords in a digitized book (31 December 2026)
+
+I used Hans Breuer's *Der Zupfgeigenhansl*, 23rd printing, Friedrich Hofmeister, Leipzig,
+1915. [Sibley Music Library, University of Rochester](https://sibleydigitalscores.lib.rochester.edu/s/sibley-digital-scores/item/434594)
+identifies the edition and rights. [IMSLP, scan 191057](https://imslp.org/wiki/Der_Zupfgeigenhansl_%28Folk_Songs%2C_German%29)
+also identifies it as public domain. I extracted the original 2336×3307 monochrome page images
+with `pdfimages -png`. The PDF's SHA-256 was
+`50a24ee0998b7313f7c4097d4f4620233cc324e71b71edc2c914e061e2ab2bea`.
+The images, references and browser data stayed outside this repository.
+
+- [Printed page 9, PDF page 21](https://sibleydigitalscores.lib.rochester.edu/files/original/434594/39087011120401score.pdf#page=21)
+  has two pickups, a repeat and one bar divided across lines. The 15 crops count visible
+  segments in reading order. Repeat passes are excluded.
+- [Printed page 118, PDF page 130](https://sibleydigitalscores.lib.rochester.edu/files/original/434594/39087011120401score.pdf#page=130)
+  was the next unseen page after the first grouping experiment. It has 17 bars in 3/4 with
+  a pickup and a short closing bar. Both pages share the same printer.
+- I read each page before importing it, checked the staff positions of the noteheads and
+  recorded expected pitches, durations, rests, bar edges and symbols by hand. The
+  [edition's chord table](https://sibleydigitalscores.lib.rochester.edu/files/original/434594/39087011120401score.pdf#page=256)
+  gives DV as A7 and CV as G7. These seven historical labels count in the totals. The player
+  supplies their meaning. There is no automatic translation rule.
+
+In a disposable touch-enabled Chromium profile at 375×720, I used **Choose photo** and
+compared each saved draft to that reference. Every crop was on the expected line with both
+edges within 38 source pixels of the reference, including padding. A chord had to be in the
+correct segment and order. Tentative labels count as readings, even when held for checking.
+The production build with the changes in `aa3dbbe` opened these drafts in 2.0–2.5 seconds on
+the test host. The optional melody pass took another 48 seconds on page 9 and 39 seconds on
+page 118 with the model files served locally. Phone timings will vary.
+
+| Printed page | Before at `20c5f92` | Updated draft | Ordinary letters in updated draft | Wrong additions | Bars to check | Bars with misses outside review |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | 4/14 | 8/14 | 8/10 | 0 | 11 | 1 → 0 |
+| 118 | 9/16 | 9/16 | 9/13 | 0 | 13 | 1 → 0 |
+
+Each updated draft missed changes in six bars. **Check matching symbols** reduced the work.
+On page 9 I confirmed one group of eight Ds, typed A7 once and G once. On page 118 I confirmed
+two groups of Cs, typed G7, G and F once each, then confirmed the bar where the reader had
+also noticed part of a caption. The result was **14/14 and 16/16 after review** with no barline
+edits. A label is applied only to the selected marks. This worked even in the three-change bar.
+
+### Optional local melody
+
+I graded the event at each written position by pitch including accidental and octave or rest,
+plus duration. Chords were checked separately. The actual JAZZMUS models ran locally.
+
+- **Page 9** had inconsistent key readings. The default kept the print and withheld the
+  estimated melody. Inspection retained 28 events, with **19/48** correct, nine wrong or extra
+  including a spurious rest, and 21 positions missing. Narrower staff crops scored 16/48.
+  Masking around the staff scored 22/48 but left four wrong events without a warning.
+  Neither alternative shipped. Use the original print for the right hand here.
+- **Page 118** initially retained only **2/50**. The decoder had the correct pitches and
+  durations, but read 4/4. Fifteen bars spanned three quarter notes each. The app now shows
+  the opening print and asks the player to identify 3/4 or 6/8. Choosing the printed 3/4
+  restored **50/50**, with a one-quarter pickup and a two-quarter ending. I confirmed one
+  low-confidence C5 against the print. No pitches, rests or durations needed changing.
+  The model also proposed incorrect chords. A conflicting model chord never replaces a
+  confirmed change or supplies its beat.
+
+I tested correction, undo, switching back to print, dual view, keyboard page turns through
+every segment and offline reopening after opting into local image storage. The browser checks
+included the two- and three-change bars at nine viewport sizes, from 320×568 to tablet and
+landscape. Working on these pages during development makes the final measurements regression
+checks. They cannot predict accuracy on a new book.
+
+### A fresh page after freezing the scanner
+
+I picked the next complete song in the same edition,
+[printed page 119, PDF page 131](https://sibleydigitalscores.lib.rochester.edu/files/original/434594/39087011120401score.pdf#page=131).
+Before import I recorded all 26 bars in 3/4, 18 chord occurrences and 78 written events,
+counting the continuation of the closing tie and the final rest. I checked the centers of
+the 77 noteheads against the staff lines. The chord table gives GV as D7. It appears seven
+times, twice in bar 9. The native PNG's SHA-256 was
+`16bca1e0c477469341e51c618fcf473d3154b6a13556179af27dc353025328ca`.
+
+- **First import with the scanner in `aa3dbbe`.** The two passes disputed a boundary. At
+  three seconds the app showed the page with 26 outlines. All 26 were correct. I accepted
+  them without edits. The draft had **3/18** changes (3/11 ordinary letters), all tentative,
+  none wrong. It flagged all 14 bars with misses and three additional bars.
+- **Melody.** After 67 seconds, 25 bars failed rhythm checks. The app kept the print,
+  with estimates off. Inspecting estimates retained just **3/78** correct events, all in
+  the pickup. The raw model output before validation matched 61/78. It reported 4/4,
+  seven durations were wrong and ten pitches were wrong, including eight high-confidence
+  missing sharps. Only 17/26 bars spanned three quarters, below the 70% threshold to offer
+  a different meter. Even choosing the right meter would leave those errors in the notes.
+- **Correction.** I typed G once for four marks, confirmed two Ds and typed D7 once for
+  four marks. I skipped a group of fermatas. This left eight individual bars to check.
+  I edited seven and confirmed one unchanged. All **18/18** changes appeared in order in
+  dual view, including both D7s in bar 9. The result reopened offline after saving the image
+  locally. For this print, much of the chord entry is still manual.
+- **A separate correction failure.** In a second run I ignored the three fermatas. Their
+  thumbnails left out a G printed above the last one. Ignoring them incorrectly cleared
+  the bar's warning. Empty bars after a group dismissal now stay in review for an individual
+  check of the full crop. Retesting this path with `97f9f41` restored the warning and reached
+  18/18 after review and offline reload. The initial draft still contained only 3/18.
+
+### Simulated camera conditions on the same scans
+
+For pages 9 and 118 I ran the repository's camera simulator at 80% size with JPEG compression.
+The three poses used −7°, +4° and −12°, with different shadows, noise and perspective.
+The first implementation missed a boundary without warning. A bounded second pass now
+straightens the individual staves from the original pixels when a page has small unresolved
+print and enough resolution. It maps the marks back onto the same photo. Conflicting
+barlines require an outline check.
+
+On five simulated views the closer pass improved the reading from 19/76 correct changes and
+one wrong label to 38/76 correct and no wrong labels. The sixth view paused at the
+outline check. After inspecting the 15 proposed crops on that image, 8/14 changes were
+present. All six had zero wrong labels and every bar with a missed change was flagged or
+covered by the page warning. I also used the picker, group review, player and reload on the
+−7° version of page 9 and recovered all 14 changes by hand. These were simulated distortions
+of digitized scans. Physical camera, instrument and pedal testing remain outstanding.
+
 ## What was and was not verified
 
 The UI audit checks original charts and photographed and MusicXML bars, corrections, undo,
@@ -136,7 +249,7 @@ offline on the test host. Caching depends on completing one online run and retai
 storage. Clipboard and simulated service responses exercised import, lookup and Gemini controls.
 No paid service, live third-party song or user records were used.
 
-Touch emulation, synthetic camera effects and a digitized historical page cannot establish
+Touch emulation, synthetic camera effects and digitized historical pages cannot establish
 camera focus, glare handling, readability at stand distance, instrument reach, pedal pairing,
 battery behavior or performance on an actual iPhone or Android device. The wider release corpus,
 physical device and human playing checks remain open.
