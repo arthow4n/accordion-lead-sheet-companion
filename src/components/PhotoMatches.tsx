@@ -54,7 +54,8 @@ export function PhotoMatches({ groups, score, image, onFinish, onCancel }: Photo
         <button type="button" className="tray-link min-w-12" onClick={onCancel}>Cancel all</button>
       </div>
       <p className="text-sm text-zinc-300">
-        Compare each symbol. Tap any different one to leave it for individual review.
+        Compare each symbol. Tap any different one to leave it for individual review. If ignoring
+        marks leaves a bar empty, check the full bar next.
       </p>
       <div className="grid grid-cols-4 gap-1.5" aria-label="Matching symbols">
         {marks.map((mark, i) => {

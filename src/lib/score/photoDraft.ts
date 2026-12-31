@@ -208,7 +208,12 @@ export function buildPhotoDraft(
       : changes;
     const sameCount = predicted.length === choices.length;
     const agrees = sameCount && predicted.every((c, i) => normalized(c.raw) === choices[i].raw);
-    if (!manual && !verified) {
+    // A group crop may contain only a fermata or direction, hiding a
+    // separate chord above it. Rejecting every detected mark in the group
+    // cannot confirm that the entire bar has no change.
+    if (!manual && verified && !visible.length) {
+      report("unreadable_chord", "Check the full bar for a chord near the ignored marks.");
+    } else if (!manual && !verified) {
       if (predicted.length && !agrees) {
         const alternative = predicted.map((h) => normalized(h.raw)).filter(Boolean).join(" ");
         report(

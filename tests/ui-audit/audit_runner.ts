@@ -114,8 +114,14 @@ await audit(async (s) => {
   await s.click("Check matching symbols · 1 group");
   await s.click("Ignore selected marks");
   await s.check(
-    "document.querySelector('[aria-label=\"Bar 1\"]') && document.querySelector('[aria-label=\"Bar 2, D\"]')",
-    "Ignoring marks changed the adjacent chord",
+    "document.querySelector('[aria-label=\"Bar 1, check\"]') && document.querySelector('[aria-label=\"Bar 2, D\"]') && !document.body.innerText.includes('Check matching symbols')",
+    "Ignoring a group confirmed an empty bar, changed an adjacent chord or kept the group",
+  );
+  await s.click("Bar 1, check");
+  await s.click("Next check");
+  await s.check(
+    "document.querySelector('[aria-label=\"Bar 1\"]') && document.querySelector('[aria-label=\"Bar 3, check\"]')",
+    "An individual blank confirmation must affect only the current bar",
   );
   await s.click("Back to sources");
   console.log("Repeated symbols, exclusion, invalid entries, ignore and undo passed.");

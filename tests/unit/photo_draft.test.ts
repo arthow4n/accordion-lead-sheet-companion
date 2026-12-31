@@ -305,6 +305,23 @@ test("a repeated label applies by printed occurrence, including two changes in t
   expect(doc.measures[0].harmonies.map((h) => h.raw)).toEqual(["G"]);
   expect(validateScoreDocument(result).valid).toBe(true);
 });
+test("ignoring every mark in a group cannot confirm an entire bar is empty", () => {
+  const scan = input(), box = scan.symbols![0].box;
+  scan.symbols = [0, 0, 0, 1].map((index) => ({ box, index, group: 1, review: true }));
+  const doc = buildPhotoDraft(scan, "Study");
+  const ignored = applySymbolLabels(scan, doc, new Map(scan.symbols.map((m) => [m, ""])));
+  const pending = buildPhotoDraft(ignored, "Study", undefined, doc);
+  expect(matchingSymbols(ignored, pending)).toEqual([]);
+  expect(pending.issues.map((i) => i.measureId)).toEqual(["bar0", "bar1"]);
+  expect(pending.measures.every((m) => !m.harmonies.length)).toBe(true);
+  const checked = replaceBarList(pending, 0, "G | -");
+  const rebuilt = buildPhotoDraft(ignored, "Study", undefined, checked);
+  expect(rebuilt.issues).toEqual([]);
+  expect(rebuilt.measures[0].harmonies.map((h) => h.raw)).toEqual(["G"]);
+  expect(rebuilt.measures[1].chordsConfirmed).toBe(true);
+  expect(rebuilt.measures[1].harmonies).toEqual([]);
+});
+
 test("group review splits long runs, omits clear groups and permits exclusions", () => {
   const scan = input(), box = scan.symbols![0].box;
   scan.symbols = Array.from({ length: 19 }, (_, i) => ({
