@@ -24,6 +24,7 @@ export function BarEditor(
     onConfirm,
     label = "Confirm",
     showImage = true,
+    notes,
   }: {
     score: ScoreDocument;
     index: number;
@@ -35,6 +36,7 @@ export function BarEditor(
     onConfirm: () => void;
     label?: string;
     showImage?: boolean;
+    notes?: React.ReactNode;
   },
 ) {
   const m = score.measures[index], total = score.measures.length;
@@ -77,6 +79,7 @@ export function BarEditor(
           <span>{issue.message}</span>
         </div>
       ))}
+      {notes}
       <label className="block text-sm font-medium text-zinc-300" htmlFor="edit-bar">
         Chords in bar {index + 1}
       </label>

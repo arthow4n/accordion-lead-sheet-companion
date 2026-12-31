@@ -3,7 +3,8 @@ import type { ScorePhotoPreprocessingResult, StaffGeometry } from "../../types/s
 import { createInitialPhotoLayout } from "./photoGuidance.ts";
 import { asInk, centerAt, findStaffLines, gapAt } from "./staffLines.ts";
 import { connectedStaves, frameStaff, region, type StaffFrame } from "./staffGeometry.ts";
-import { printChords } from "./printChords.ts";
+import { printChords, type PrintedMark } from "./printChords.ts";
+import { readPageSymbols } from "./printEvidence.ts";
 
 /** All crops are anchored in the input photo, even when different staves are
  * tilted at different angles. A failed scan is one page with no invented bars. */
@@ -14,6 +15,7 @@ export function scanStaves(
   const started = Date.now();
   options.signal?.throwIfAborted();
   const page = asInk(raw);
+  const marks: PrintedMark[] = [];
   const frames = findStaffLines(
     page,
     options.enableDeskew === false ? 0 : options.maxDeskewAngleDegrees,
@@ -100,15 +102,18 @@ export function scanStaves(
         writtenIndex: index,
         systemIndex,
         source: "automatic",
-        box: region(page, upper, edges[n] - pad, edges[n + 1] + pad, -2 - headroom, foot + 2),
+        // Keep the whole notehead on the second ledger line below the
+        // staff. This matters on low pickups as well as in the melody.
+        box: region(page, upper, edges[n] - pad, edges[n + 1] + pad, -2 - headroom, foot + 3.1),
       });
     }
-    if (result.symbols!.length < 256) {
-      result.symbols!.push(...printChords(page, upper, headroom, start));
+    if (marks.length < 256) {
+      marks.push(...printChords(page, upper, headroom, start));
     }
-    if (result.symbols!.length >= 256) result.caution = "dense-page";
+    if (marks.length >= 256) result.caution = "dense-page";
     if (spacing < 7.5) result.caution = "small-print";
   }
+  result.symbols = readPageSymbols(marks);
   result.processingTimeMs = Date.now() - started;
   return result;
 }

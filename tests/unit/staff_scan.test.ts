@@ -48,6 +48,9 @@ test.each([0, .14, -.17])(
     expect(page.symbols).toEqual([]);
     expect(page.deskewAngleDegrees).toBeCloseTo(Math.atan(tilt) * 180 / Math.PI, 0);
     expect(page.barlines.map((line) => line.x)).toEqual([190, 350, 510]);
+    const [x, y] = cropPoint(page.layout.measures[0].box, .5, 1);
+    // Bottom staff line at row 160, two ledger lines and half a notehead.
+    expect(y - (x - 350) * tilt).toBeGreaterThan(185);
   },
 );
 test("a connected pair shares one sequence of bars", () => {

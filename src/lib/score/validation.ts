@@ -109,6 +109,56 @@ function rationalEnd(
   }
 }
 
+/** A single voice with an unbroken sequence of actual events. Gaps,
+ * overlaps and zero-length runs are not evidence for a time signature. */
+export function melodySpan(measure: ScoreMeasure) {
+  const events = measure.melody;
+  if (!Array.isArray(events) || !events.length || events.length > MAX_EVENTS_PER_MEASURE) return;
+  let end = RATIONAL_ZERO;
+  for (const event of events) {
+    if (
+      !event || event.grace || !isRational(event.offset) || !isRational(event.duration) ||
+      event.duration.numerator <= 0 || compareRational(end, event.offset) !== 0
+    ) return;
+    const next = rationalEnd(end, event.duration);
+    if (!next) return;
+    end = next;
+  }
+  return end;
+}
+
+/** Some printed songs finish with the missing part of the pickup. Both
+ * partial bars must be present. A chord cannot fill a gap in the melody. */
+function completesPickup(doc: ScoreDocument, last: ScoreMeasure) {
+  if (doc.source?.kind !== "photo" || doc.measures.length < 3) return false;
+  const first = doc.measures[0];
+  if (first?.writtenIndex !== 0 || last.writtenIndex !== doc.measures.length - 1) return false;
+  const time = first.time ?? doc.time;
+  const ending = last.time ?? doc.time;
+  if (
+    !time || !isValidTime(time) || !ending || time.beats !== ending.beats ||
+    time.beatType !== ending.beatType
+  ) return false;
+  const start = melodySpan(first), end = melodySpan(last);
+  const sum = start && end && rationalEnd(start, end);
+  if (!sum || compareRational(sum, rational(time.beats * 4, time.beatType)) !== 0) return false;
+  for (const bar of [first, last]) {
+    const length = bar === first ? start : end;
+    if (
+      !length || !Array.isArray(bar.harmonies) || bar.harmonies.length > MAX_HARMONIES_PER_MEASURE
+    ) {
+      return false;
+    }
+    for (const chord of bar.harmonies) {
+      if (!isRational(chord?.offset) || compareRational(chord.offset, length) >= 0) return false;
+      if (chord.duration === undefined) continue;
+      const stop = isRational(chord.duration) && rationalEnd(chord.offset, chord.duration);
+      if (!stop || compareRational(stop, length) > 0) return false;
+    }
+  }
+  return true;
+}
+
 function isValidSource(source: ScoreDocument["source"]): boolean {
   if (!source || typeof source !== "object") return false;
   if (source.kind === "musicxml") return typeof source.sanitizedXml === "string";
@@ -300,6 +350,7 @@ function validateMeasure(
   budget: ValidationBudget,
   fallbackTime?: ScoreTimeSignature,
   globalEventIds?: Set<string>,
+  pickupEnding = false,
 ): ScoreIssue[] {
   const issues = createIssueList();
   issues.push(...validateMelody(measure, budget));
@@ -472,6 +523,7 @@ function validateMeasure(
       !harmony.raw.trim() || compareRational(harmony.offset, RATIONAL_ZERO) < 0 ||
       (harmony.duration !== undefined && !isRational(harmony.duration)) ||
       !isOptionalConfidence(harmony.confidence) || !isFiniteBox(harmony.sourceBox) ||
+      (harmony.needsReview !== undefined && typeof harmony.needsReview !== "boolean") ||
       (harmony.unsupported !== undefined && typeof harmony.unsupported !== "boolean")
     ) {
       issues.push(
@@ -487,7 +539,7 @@ function validateMeasure(
     }
   }
   if (
-    measureLength && measure.writtenIndex > 0 &&
+    measureLength && measure.writtenIndex > 0 && !pickupEnding &&
     compareRational(latestTimedEnd, measureLength) !== 0
   ) {
     issues.push(
@@ -654,7 +706,8 @@ export function validateScoreDocument(document: ScoreDocument): ScoreValidationR
     }
     ids.add(measure.id);
     writtenIndexes.add(measure.writtenIndex);
-    issues.push(...validateMeasure(measure, budget, fallbackTime, eventIds));
+    const pickupEnding = measure === document.measures.at(-1) && completesPickup(document, measure);
+    issues.push(...validateMeasure(measure, budget, fallbackTime, eventIds, pickupEnding));
   }
   const measureIds = new Set(
     (Array.isArray(document.measures) ? document.measures.slice(0, MAX_MEASURES) : [])

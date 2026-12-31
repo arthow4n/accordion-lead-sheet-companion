@@ -80,9 +80,15 @@ function marks(band: Band): Bounds[] {
     for (let i = groups.length - 1; i >= 0; i--) {
       const g = groups[i];
       if (b.left - g.left > spacing * 14) break;
+      // Two entire letters on separate baselines can touch horizontally,
+      // e.g. a caption directly above the chord. Still keep small dots.
       if (
-        b.left - g.right <= spacing * .53 && b.top <= g.bottom + spacing * .45 &&
-        b.bottom >= g.top - spacing * .45
+        Math.min(b.bottom - b.top, g.bottom - g.top) > spacing * .65 &&
+        (b.top >= g.bottom || g.top >= b.bottom)
+      ) continue;
+      if (
+        b.left - g.right <= spacing * .53 && b.top <= g.bottom + spacing * .28 &&
+        b.bottom >= g.top - spacing * .28
       ) {
         prev = g;
         break;
@@ -100,18 +106,23 @@ function marks(band: Band): Bounds[] {
   );
 }
 
+export type PrintedMark = PhotoSymbol & ReturnType<typeof matchPrint> & {
+  baseline: number;
+  height: number;
+  atEdge: boolean;
+};
+
 export function printChords(
   page: InkPage,
   frame: StaffFrame,
   headroom: number,
   baseIndex: number,
-): PhotoSymbol[] {
+): PrintedMark[] {
   const band = readBand(page, frame, -2 - headroom);
   const groups = marks(band);
   if (groups.length > 40) return [];
   return groups.flatMap((bounds) => {
     const match = matchPrint(band, bounds);
-    if (!match) return [];
     const { left, right, top, bottom } = bounds;
     const x = frame.left + left;
     const index = baseIndex + frame.bars.filter((bar) => bar < x + band.spacing * .4).length;
@@ -123,6 +134,13 @@ export function printChords(
       band.top + top / band.spacing,
       band.top + bottom / band.spacing,
     );
-    return [{ index, box, ...match }];
+    return [{
+      index,
+      box,
+      baseline: -2 - band.top - bottom / band.spacing,
+      height: (bottom - top) / band.spacing,
+      atEdge: top < band.spacing * .24,
+      ...match,
+    }];
   });
 }

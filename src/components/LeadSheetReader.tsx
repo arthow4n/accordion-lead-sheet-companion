@@ -1,4 +1,4 @@
-import { noteNeedsCheck } from "../lib/score/photoDraft.ts";
+import { chordIssues, noteNeedsCheck } from "../lib/score/photoDraft.ts";
 import React, { useMemo, useState } from "react";
 import { ExternalLink, Link2, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type {
@@ -274,19 +274,32 @@ export const LeadSheetReader: React.FC<LeadSheetReaderProps> = ({
   const scoreHarmonyByPerformance = useMemo(() => {
     const map = new Map<number, EnrichedHarmonyEvent[]>();
     if (scoreGuidanceBlocked || !scoreMeasures.length) return map;
+    const uncertain = new Set(
+      song.score?.source.kind === "photo"
+        ? song.score.issues.filter((i) => chordIssues.has(i.code)).map((i) => i.measureId)
+        : [],
+    );
     let previousColumn: number | undefined;
     let previousCbaGrip: CbaGrip | undefined;
     for (const { ref, measure } of scoreMeasures) {
+      // A missing change has no known position in the bar. Do not coach
+      // a jump or hand movement across this gap in the reading.
+      const gap = uncertain.has(measure.id) || measure.harmonies.some((h) => h.needsReview);
       const enriched = enrichHarmonySequence(measure.harmonies, {
         noteSpelling: activeNoteSpelling,
         transpositionSemitones: scoreTranspositionSemitones,
         keyContext: scoreKeyLabel(measure.key ?? song.score?.key, "auto"),
         cbaMode: cbaGripMode,
         accordionSize,
-        initialCbaGrip: previousCbaGrip,
+        initialCbaGrip: gap ? undefined : previousCbaGrip,
       });
-      const annotated = annotateHarmonyTransitions(enriched, previousColumn);
+      const annotated = gap ? enriched : annotateHarmonyTransitions(enriched, previousColumn);
       map.set(ref.performanceIndex, annotated);
+      if (gap) {
+        previousColumn = undefined;
+        previousCbaGrip = undefined;
+        continue;
+      }
       const lastPlayable = [...annotated].reverse().find((event) => event.detail);
       const lastColumn = getStradellaMovementColumn(lastPlayable?.detail);
       if (lastColumn !== undefined) previousColumn = lastColumn;

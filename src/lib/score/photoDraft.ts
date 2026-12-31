@@ -39,15 +39,23 @@ export function melodyCaution(scan: ScorePhotoPreprocessingResult, model: ScoreD
   if (scan.staves.some((staff) => staff.lineSpacing < 7.5)) {
     return "The print is too small to trust individual pitches.";
   }
+  const blocked = new Set(model.issues.filter((i) => i.blocksGuidance).map((i) => i.measureId));
+  const unclear = model.measures.filter((m) => blocked.has(m.id)).length;
+  if (model.measures.length >= 4 && unclear * 2 >= model.measures.length) {
+    return "The rhythm failed checks in " + unclear + " of " + model.measures.length + " bars.";
+  }
   return "";
 }
 
-/** When the player has compared the outlines to a small-print page, keep
- * the crops available. No chord reading from that page is auto-confirmed. */
+/** After the player checks small print or disputed boundaries, keep the
+ * crops available. No chord reading from that page is auto-confirmed. */
 export function reviewSmallPrint(
   scan: ScorePhotoPreprocessingResult,
 ): ScorePhotoPreprocessingResult {
-  if (scan.usedFallback || scan.caution !== "small-print" || scan.layout.measures.length < 2) {
+  if (
+    scan.usedFallback || (scan.caution !== "small-print" && scan.caution !== "bar-count") ||
+    scan.layout.measures.length < 2
+  ) {
     return scan;
   }
   return {
@@ -66,6 +74,7 @@ export function buildPhotoDraft(
   model?: ScoreDocument,
   previous?: ScoreDocument,
   inspectEstimates = false,
+  noteEdits?: ReadonlyMap<string, MelodyEvent>,
 ): ScoreDocument {
   const caution = model && melodyCaution(scan, model);
   if (caution && !inspectEstimates) {
@@ -139,12 +148,22 @@ export function buildPhotoDraft(
     } else if (candidate?.melody.length) {
       measure.time = caution ? undefined : candidate.time;
       measure.key = caution ? undefined : candidate.key;
-      measure.melody = candidate.melody.map((event, i) => ({
-        ...event,
-        needsReview: caution || checkAccidental(event, candidate.key?.fifths) ? true : undefined,
-        id: id + "-note-" + i,
-        sourceBox: box,
-      }));
+      measure.melody = candidate.melody.map((event, i) => {
+        const noteId = id + "-note-" + i;
+        // Corrections belong to this crop and this original event only.
+        // Rechecking the meter must not overwrite a player's decision.
+        const edited = noteEdits?.get(noteId);
+        return {
+          ...event,
+          ...edited && { pitch: edited.pitch, rest: edited.rest, confidence: 1 },
+          needsReview: !edited &&
+              (caution || event.needsReview || checkAccidental(event, candidate.key?.fifths))
+            ? true
+            : undefined,
+          id: noteId,
+          sourceBox: box,
+        };
+      });
       measure.manualHold = !measure.time;
       if (measure.melody.some(noteNeedsCheck)) {
         report(
@@ -172,17 +191,24 @@ export function buildPhotoDraft(
           raw,
           offset: RATIONAL_ZERO,
           sourceBox: mark.box,
-          provenance: "photo-omr",
+          provenance: mark.checked ? "photo-manual" : "photo-omr",
+          needsReview: !mark.checked && mark.review || undefined,
         });
       }
     }
     const original = previous?.measures.find((m) => m.id === id);
     const manual = original?.chordsConfirmed;
+    const verified = marks.length > 0 && marks.every((mark) => mark.checked);
     const choices = manual ? original.harmonies : visible;
-    const predicted = caution ? [] : candidate?.harmonies ?? [];
-    const sameCount = predicted.length === choices.length && !invalid && !unreliable;
+    const changes = candidate?.harmonies ?? [];
+    const predicted = caution || invalid || unreliable || changes.some((c) =>
+        c.needsReview || (c.confidence ?? 1) < .85
+      )
+      ? []
+      : changes;
+    const sameCount = predicted.length === choices.length;
     const agrees = sameCount && predicted.every((c, i) => normalized(c.raw) === choices[i].raw);
-    if (!manual) {
+    if (!manual && !verified) {
       if (predicted.length && !agrees) {
         const alternative = predicted.map((h) => normalized(h.raw)).filter(Boolean).join(" ");
         report(
@@ -191,20 +217,22 @@ export function buildPhotoDraft(
             ? "The note reader suggests " + alternative + ". Check the printed chord."
             : "The two readings disagree. Check the printed chord.",
         );
-      } else if (marks.length !== visible.length) {
+      } else if (marks.filter((s) => !s.checked || s.raw).length !== visible.length) {
         report("unreadable_chord", "A mark above the staff was unclear. Check this bar.");
       } else if (marks.some((s) => s.review) && !(agrees && predicted.length)) {
         report("low_chord_confidence", "Check the printed chord or bass note.");
       }
     }
     measure.chordsConfirmed = manual;
-    const timed = sameCount && !!measure.melody.length && (agrees || !!manual);
+    const timed = agrees && !!measure.melody.length;
     measure.untimedChords = !timed;
     measure.harmonies = choices.map((event, i) => ({
       ...event,
+      needsReview: event.provenance !== "photo-manual" && !agrees &&
+          (event.needsReview || !!predicted.length) || undefined,
       offset: timed ? predicted[i].offset : RATIONAL_ZERO,
       duration: undefined,
-      confidence: manual ? 1 : undefined,
+      confidence: manual || event.provenance === "photo-manual" ? 1 : undefined,
     }));
   }
   const allTimed = measures.every((m) => !m.manualHold);
@@ -247,7 +275,7 @@ export function parseBarChords(text: string) {
   return { chords, invalid };
 }
 
-const chordIssues = new Set([
+export const chordIssues = new Set([
   "chord_disagreement",
   "unreadable_chord",
   "low_chord_confidence",
@@ -279,6 +307,7 @@ export function replaceBarChords(
         offset: original?.offset ?? RATIONAL_ZERO,
         sourceBox: original?.sourceBox ?? target.sourceBox,
         unsupported: false,
+        needsReview: undefined,
         confidence: 1,
         provenance: "photo-manual",
       };

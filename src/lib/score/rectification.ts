@@ -23,11 +23,24 @@ export function cropPoint(box: ImageBox, u: number, v: number): [number, number]
 
 /** Deskew a source crop in small affine strips, never reading back an entire
  * full-resolution phone photograph into JavaScript memory. */
-export function drawPhotoCrop(canvas: HTMLCanvasElement, image: HTMLImageElement, box: ImageBox) {
+export function drawPhotoCrop(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement | ImageBitmap,
+  box: ImageBox,
+  maxScale = Infinity,
+) {
   const size = cropSize(box);
-  const sx = image.naturalWidth / (box.sourceWidth || image.naturalWidth);
-  const sy = image.naturalHeight / (box.sourceHeight || image.naturalHeight);
-  const scale = Math.min(sx, sy, 1400 / Math.max(1, size.width), 1200 / Math.max(1, size.height));
+  const width = "naturalWidth" in image ? image.naturalWidth : image.width;
+  const height = "naturalHeight" in image ? image.naturalHeight : image.height;
+  const sx = width / (box.sourceWidth || width);
+  const sy = height / (box.sourceHeight || height);
+  const scale = Math.min(
+    maxScale,
+    sx,
+    sy,
+    1400 / Math.max(1, size.width),
+    1200 / Math.max(1, size.height),
+  );
   const w = Math.max(1, Math.round(size.width * scale));
   const h = Math.max(1, Math.round(size.height * scale));
   canvas.width = w;

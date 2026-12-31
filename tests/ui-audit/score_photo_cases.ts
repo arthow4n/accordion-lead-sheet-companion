@@ -1,5 +1,5 @@
 import { camera, changes, printStudy } from "../fixtures/score/printStudy.ts";
-import { preprocessScorePhoto } from "../../src/lib/score/photoPreprocessing.ts";
+import { readPrintedPage } from "../../src/lib/score/readPhoto.ts";
 import { buildPhotoDraft } from "../../src/lib/score/photoDraft.ts";
 import { validateScoreDocument } from "../../src/lib/score/validation.ts";
 import { cropSize } from "../../src/lib/score/rectification.ts";
@@ -100,9 +100,10 @@ export async function photoCases() {
       if (!page.truth[0].length && pose) continue;
       if (page.truth === suffixes && pose && view !== "perspective") continue;
       const src = pose ? await camera(page.src, pose) : page.src;
-      const bitmap = await createImageBitmap(await (await fetch(src)).blob());
-      const scan = await preprocessScorePhoto(bitmap);
-      bitmap.close();
+      const scan = await readPrintedPage(
+        await (await fetch(src)).blob(),
+        new AbortController().signal,
+      );
       const doc = buildPhotoDraft(scan, page.name);
       if (!validateScoreDocument(doc).valid) throw new Error("Unsaveable draft for " + page.name);
       const layout = scan.staves.length === page.staves &&

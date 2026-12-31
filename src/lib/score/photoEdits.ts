@@ -8,6 +8,50 @@ import type {
 import { cropPoint, cropSize } from "./rectification.ts";
 import { parseBarChords, replaceBarChords } from "./photoDraft.ts";
 
+/** Present only ambiguous groups. Keep hand-edited bars, including
+ * deliberate blanks, out of any subsequent group edit. */
+export function matchingSymbols(scan: ScorePhotoPreprocessingResult, doc: ScoreDocument) {
+  const groups = new Map<number, PhotoSymbol[]>();
+  for (const mark of scan.symbols ?? []) {
+    const measure = doc.measures[mark.index];
+    if (!measure || measure.chordsConfirmed || !mark.group || mark.checked) continue;
+    const list = groups.get(mark.group) ?? [];
+    list.push(mark);
+    groups.set(mark.group, list);
+  }
+  const batches: PhotoSymbol[][] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2 || !group.some((m) => !m.raw || m.review)) continue;
+    // No off-screen bulk acceptance of an entire songbook page.
+    while (group.length) batches.push(group.splice(0, group.length === 9 ? 7 : 8));
+  }
+  return batches;
+}
+
+/** Replacements operate on individual printed marks in reading order.
+ * Empty strings deliberately suppress non-chord text. Undefined leaves
+ * a skipped mark in its original state, including its review warning. */
+export function applySymbolLabels(
+  scan: ScorePhotoPreprocessingResult,
+  doc: ScoreDocument,
+  changes: ReadonlyMap<PhotoSymbol, string>,
+): ScorePhotoPreprocessingResult {
+  if (!changes.size || !scan.symbols) return scan;
+  const eligible = new Set(matchingSymbols(scan, doc).flat());
+  const symbols: PhotoSymbol[] = [];
+  for (const mark of scan.symbols) {
+    const text = changes.get(mark);
+    if (text === undefined || !eligible.has(mark)) {
+      symbols.push(mark);
+      continue;
+    }
+    const parsed = parseBarChords(text);
+    if (text !== "" && (parsed.invalid.length || parsed.chords.length !== 1)) return scan;
+    symbols.push({ ...mark, raw: parsed.chords[0], review: false, checked: true });
+  }
+  return { ...scan, symbols };
+}
+
 /** Follow the caret through a multi-line entry. An opening or closing
  * barline at a line break belongs to the same boundary. */
 export function barAtCaret(text: string, offset: number) {
@@ -122,7 +166,13 @@ export function editPhotoBoundary(
       const [ax, ay] = cropPoint(left.box, cut, 0);
       const [bx, by] = cropPoint(left.box, cut, 1);
       const after = (x - ax) * (by - ay) > (y - ay) * (bx - ax);
-      marks.push({ ...symbol, index: split && after ? index + 1 : index, review: true });
+      if (symbol.checked && !symbol.raw) continue;
+      marks.push({
+        ...symbol,
+        index: split && after ? index + 1 : index,
+        review: true,
+        checked: false,
+      });
     }
   }
   return { ...scan, layout: { ...layout, measures }, symbols: marks };

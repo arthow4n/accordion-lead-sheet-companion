@@ -47,10 +47,11 @@ export function activeNoteIndex(measure: ScoreMeasure, offset: number) {
     : -1;
 }
 
-function HarmonyCue({ event, active, compact, melody, mode, spelling, onSelect, beat }: {
+function HarmonyCue({ event, active, compact, multiple, melody, mode, spelling, onSelect, beat }: {
   event: EnrichedHarmonyEvent;
   active: boolean;
   compact: boolean;
+  multiple: boolean;
   melody: boolean;
   mode: ViewMode;
   spelling: NoteSpelling;
@@ -65,6 +66,9 @@ function HarmonyCue({ event, active, compact, melody, mode, spelling, onSelect, 
       .raw;
   const move = formatStradellaTransition(event.stradellaTransition);
   const showLeft = mode === "stradella" || mode === "dual";
+  const direction = showLeft && move && move !== "0" && (
+    <span className="ml-1 text-sm font-bold text-sky-300 tabular-nums">{move}</span>
+  );
   return (
     <button
       type="button"
@@ -74,7 +78,10 @@ function HarmonyCue({ event, active, compact, melody, mode, spelling, onSelect, 
         onSelect?.(detail);
       }}
       aria-current={active ? "step" : undefined}
-      className={"inline-flex min-w-[44px] min-h-[44px] max-w-full items-center gap-2 rounded-lg text-left cursor-pointer hover:bg-white/5 " +
+      className={"min-w-[44px] min-h-[44px] max-w-full items-center rounded-lg text-left cursor-pointer hover:bg-white/5 " +
+        (multiple
+          ? "grid grid-cols-[fit-content(52%)_1fr] gap-x-1 [overflow-wrap:anywhere] "
+          : "inline-flex gap-2 ") +
         (active ? "text-amber-200" : "text-zinc-100")}
     >
       <span className="flex flex-col">
@@ -82,8 +89,12 @@ function HarmonyCue({ event, active, compact, melody, mode, spelling, onSelect, 
         <strong className={compact ? "text-xl" : "text-3xl tracking-tight"}>{chord}</strong>
       </span>
       {showLeft && (
-        <span className="text-base font-medium leading-tight text-zinc-100">
+        <span
+          className={"font-medium leading-tight text-zinc-100 " +
+            (multiple ? "text-[13px] min-[900px]:text-base" : "text-base")}
+        >
           <span className={lhs.counter ? "text-amber-200" : "text-zinc-200"}>{lhs.bass}</span>
+          {multiple && direction}
           {lhs.button && (
             <span className="block text-sky-200">
               {lhs.substitute ? "Alt. " : "+ "}
@@ -92,11 +103,12 @@ function HarmonyCue({ event, active, compact, melody, mode, spelling, onSelect, 
           )}
         </span>
       )}
-      {showLeft && move && move !== "0" && (
-        <span className="text-sm font-bold text-sky-300 tabular-nums">{move}</span>
-      )}
+      {!multiple && direction}
       {!melody && (mode === "cba" || mode === "dual") && (
-        <span className="flex flex-col text-sm text-emerald-200">
+        <span
+          className={"flex flex-col text-sm text-emerald-200 " +
+            (multiple && showLeft ? "col-span-2" : "")}
+        >
           <span>{detail.cba.notes.join(" ")}</span>
           {!compact && <span className="text-zinc-300">{detail.cba.fingeringPattern}</span>}
         </span>
@@ -145,18 +157,23 @@ export function PlayingBar(
         (next ? "border-zinc-800 bg-zinc-950" : "border-zinc-700 bg-zinc-900/80")}
     >
       <div className="flex min-h-[44px] items-center justify-between gap-1 flex-wrap">
-        <span
-          className={"inline-flex items-center gap-1.5 text-sm font-semibold " +
-            (next ? "text-sky-200" : "text-zinc-200")}
-        >
-          {next ? "Next · " : ""}Measure {number}
-          {ref.visit > 1 && " · pass " + ref.visit}
-          {measure.time && (
-            <span className="text-xs font-normal text-zinc-400">
-              {measure.time.beats}/{measure.time.beatType}
-            </span>
+        <div className="flex flex-col">
+          <span
+            className={"inline-flex items-center gap-1.5 text-sm font-semibold " +
+              (next ? "text-sky-200" : "text-zinc-200")}
+          >
+            {next ? "Next · " : ""}Measure {number}
+            {ref.visit > 1 && " · pass " + ref.visit}
+            {measure.time && (
+              <span className="text-xs font-normal text-zinc-400">
+                {measure.time.beats}/{measure.time.beatType}
+              </span>
+            )}
+          </span>
+          {showNotes && !next && score.source.kind === "photo" && (
+            <span className="text-xs text-amber-200">Estimated notes</span>
           )}
-        </span>
+        </div>
         {!next && !countIn && review}
         {!next && !!countIn
           ? <span role="status" className="text-2xl font-bold text-amber-200">In {countIn}</span>
@@ -200,7 +217,10 @@ export function PlayingBar(
         />
       )}
       <div
-        className="flex min-h-[44px] flex-wrap items-center justify-start gap-x-4 gap-y-1 py-1"
+        className={"min-h-[44px] items-center py-1 " +
+          (harmonies.length > 1
+            ? "grid gap-1 " + (harmonies.length === 2 ? "grid-cols-2" : "grid-cols-3")
+            : "flex flex-wrap justify-start gap-x-4 gap-y-1")}
         aria-label="Measure harmony"
       >
         {harmonies.map((h, i) => (
@@ -211,6 +231,7 @@ export function PlayingBar(
             spelling={spelling}
             active={!next && (current === i || measure.untimedChords === true)}
             compact={compact}
+            multiple={harmonies.length > 1}
             melody={measure.melody.length > 0}
             onSelect={onSelect}
             beat={harmonies.length > 1 && !measure.untimedChords

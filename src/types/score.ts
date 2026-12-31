@@ -87,6 +87,8 @@ export interface HarmonyEvent {
   confidence?: number;
   sourceBox?: ImageBox;
   provenance?: "musicxml" | "photo-manual" | "photo-omr" | "cloud-lookup";
+  /** A tentative reading is visible for correction, without button guidance. */
+  needsReview?: boolean;
   /** Set when the parser preserved visible text but could not map it to chord semantics. */
   unsupported?: boolean;
 }
@@ -226,7 +228,7 @@ export interface ScorePhotoPreprocessingResult {
   /** Local print readings. No raw text means a visible mark couldn't be read safely. */
   symbols?: PhotoSymbol[];
   /** Partial detection must never be treated as a complete reading. */
-  caution?: "small-print" | "dense-page";
+  caution?: "small-print" | "dense-page" | "bar-count";
 }
 
 export interface PhotoSymbol {
@@ -234,4 +236,7 @@ export interface PhotoSymbol {
   box: ImageBox;
   raw?: string;
   review?: boolean;
+  /** Local to this import. Similar ink is a review aid, never a saved rule. */
+  group?: number;
+  checked?: boolean;
 }

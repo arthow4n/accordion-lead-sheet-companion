@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Loader2, Music2, ScanLine } from "lucide-react";
 import type { LeadSheetSong } from "../types/index.ts";
 import type {
+  MelodyEvent,
   ScoreDocument,
   ScorePhotoLayout,
   ScorePhotoPreprocessingResult,
@@ -22,7 +23,15 @@ import {
 } from "../lib/storage/songbook.ts";
 import { BarEditor, barInputError, chordText } from "./BarEditor.tsx";
 import { PhotoEdits, type PhotoTool } from "./PhotoEdits.tsx";
-import { editPhotoBoundary, replaceBarList } from "../lib/score/photoEdits.ts";
+import {
+  applySymbolLabels,
+  editPhotoBoundary,
+  matchingSymbols,
+  replaceBarList,
+} from "../lib/score/photoEdits.ts";
+import { PhotoMatches } from "./PhotoMatches.tsx";
+import { PhotoRhythm } from "./PhotoRhythm.tsx";
+import { PhotoNotes } from "./PhotoNotes.tsx";
 import { useSourcePhoto } from "./PhotoSource.tsx";
 import { GuidedPhotoPreview } from "./GuidedPhotoPreview.tsx";
 import { OmrDownloadModal } from "./OmrDownloadModal.tsx";
@@ -53,6 +62,7 @@ export function PhotoImport(
   const [error, setError] = useState("");
   const [download, setDownload] = useState(false);
   const [reading, setReading] = useState<ScoreDocument>();
+  const [original, setOriginal] = useState<ScoreDocument>();
   const [inspect, setInspect] = useState(false);
   const [title, setTitle] = useState(() => file.name.replace(/\.[^.]+$/, "") || "Score photo");
   const [index, setIndex] = useState(0);
@@ -61,9 +71,16 @@ export function PhotoImport(
   const [saving, setSaving] = useState(false);
   const [overview, setOverview] = useState(false);
   const [tool, setTool] = useState<PhotoTool>();
+  const [matching, setMatching] = useState(false);
+  const [noteEdits, setNoteEdits] = useState(new Map<string, MelodyEvent>());
   const [paste, setPaste] = useState("");
   const [undo, setUndo] = useState<
-    { scan: ScorePhotoPreprocessingResult; doc: ScoreDocument; index: number }
+    {
+      scan: ScorePhotoPreprocessingResult;
+      doc: ScoreDocument;
+      index: number;
+      noteEdits?: Map<string, MelodyEvent>;
+    }
   >();
   const controller = useRef<AbortController | null>(null);
   const { image } = useSourcePhoto(file);
@@ -127,7 +144,8 @@ export function PhotoImport(
   }
 
   const sourceOnly = scan.usedFallback || !!scan.caution;
-  const canCheckLayout = scan.caution === "small-print" && !scan.usedFallback &&
+  const canCheckLayout = (scan.caution === "small-print" || scan.caution === "bar-count") &&
+    !scan.usedFallback &&
     scan.layout.measures.length > 1;
   const input = value ?? chordText(doc.measures[index]);
   const invalid = !!barInputError(input, sourceOnly);
@@ -135,6 +153,7 @@ export function PhotoImport(
     ? doc
     : replaceBarChords(doc, doc.measures[index].id, value);
   const checks = pendingBars(doc);
+  const groups = sourceOnly ? [] : matchingSymbols(scan, draft);
   const count = draft.measures.reduce((n, m) => n + m.harmonies.length, 0);
   const notes = draft.measures.reduce((n, m) => n + m.melody.length, 0);
   const needsPhoto = !count && !notes;
@@ -180,7 +199,28 @@ export function PhotoImport(
     setDoc({ ...draft, photoLayout: layout, measures });
     setValue(null);
   };
+  const updateReading = (model?: ScoreDocument, show = false) => {
+    const updated = buildPhotoDraft(scan, title, model, draft, show, noteEdits);
+    setUndo(undefined);
+    setDoc(updated);
+    setReading(model);
+    setValue(null);
+    setInspect(show);
+    setIndex(pendingBars(updated)[0] ?? 0);
+    panel.current?.scrollTo(0, 0);
+  };
+  const checkNotes = (notes: MelodyEvent[]) => {
+    if (!notes.length || invalid) return;
+    const changes = new Map(noteEdits);
+    for (const note of notes) changes.set(note.id, note);
+    const updated = buildPhotoDraft(scan, title, reading, draft, inspect, changes);
+    setUndo({ scan, doc: draft, index, noteEdits });
+    setNoteEdits(changes);
+    setDoc(updated);
+    setValue(null);
+  };
   const melody = async () => {
+    if (original) return updateReading(original);
     setDownload(false);
     setError("");
     setBusy("Preparing melody reader…");
@@ -196,13 +236,8 @@ export function PhotoImport(
       const { addPhotoMelody } = await import("../lib/score/readPhoto.ts");
       const model = await addPhotoMelody(file, scan, request.signal, setBusy);
       if (request.signal.aborted) return;
-      const updated = buildPhotoDraft(scan, title, model, draft);
-      setUndo(undefined);
-      setDoc(updated);
-      setReading(model);
-      setValue(null);
-      setIndex(pendingBars(updated)[0] ?? 0);
-      panel.current?.scrollTo(0, 0);
+      setOriginal(model);
+      updateReading(model);
     } catch (err) {
       if (!request.signal.aborted) {
         setError(problem(err) + " The printed draft is still available.");
@@ -241,6 +276,26 @@ export function PhotoImport(
     setOverview(false);
     setTool(next);
   };
+  if (matching && image && groups.length) {
+    return (
+      <PhotoMatches
+        image={image}
+        groups={groups}
+        score={draft}
+        onCancel={() => setMatching(false)}
+        onFinish={(edits) => {
+          const next = applySymbolLabels(scan, draft, edits);
+          const revised = buildPhotoDraft(next, title, reading, draft, inspect, noteEdits);
+          setUndo({ scan, doc: draft, index });
+          setScan(next);
+          setDoc(revised);
+          setIndex(pendingBars(revised)[0] ?? index);
+          setValue(null);
+          setMatching(false);
+        }}
+      />
+    );
+  }
   if (tool) {
     const finish = (revised: ScoreDocument, layout: ScorePhotoPreprocessingResult) => {
       setUndo({ scan, doc: draft, index });
@@ -261,7 +316,7 @@ export function PhotoImport(
           onList={(text) => finish(replaceBarList(draft, index, text), scan)}
           onBoundary={(action) => {
             const next = editPhotoBoundary(scan, draft, index, action);
-            finish(buildPhotoDraft(next, title, reading, draft, inspect), next);
+            finish(buildPhotoDraft(next, title, reading, draft, inspect, noteEdits), next);
           }}
         />
       </div>
@@ -277,7 +332,9 @@ export function PhotoImport(
                 {scan.caution ? "The page may be incomplete." : "No clear staff lines found."}
               </p>
               <p className="text-sm text-zinc-300">
-                {canCheckLayout
+                {scan.caution === "bar-count"
+                  ? "Two readings found different barlines. Compare the outlines with the print before using these bars."
+                  : canCheckLayout
                   ? "Small print. Check that the boxes cover every bar, or retake a closer photo."
                   : "Try a closer, sharper photo. You can also play from this page or enter the changes below."}
               </p>
@@ -320,29 +377,17 @@ export function PhotoImport(
           )
           : (
             <>
-              {caution && (
-                <div className="space-y-2 rounded-xl border border-amber-700 p-3 text-sm text-amber-100">
-                  <p role="status">
-                    {caution} {inspect
-                      ? "Check each bar before using its right-hand guide."
-                      : "Use the printed melody. Note estimates are off."}
-                  </p>
-                  <button
-                    className="tool-button w-full"
-                    type="button"
-                    disabled={invalid}
-                    onClick={() => {
-                      const revised = buildPhotoDraft(scan, title, reading, draft, !inspect);
-                      setUndo(undefined);
-                      setDoc(revised);
-                      setValue(null);
-                      setInspect(!inspect);
-                      setIndex(pendingBars(revised)[0] ?? 0);
-                    }}
-                  >
-                    {inspect ? "Use printed melody" : "Inspect note estimates"}
-                  </button>
-                </div>
+              {reading && original && (
+                <PhotoRhythm
+                  model={original}
+                  active={reading}
+                  image={image}
+                  first={draft.measures[0]?.sourceBox}
+                  caution={caution}
+                  inspect={inspect}
+                  disabled={invalid || !!busy || saving}
+                  onChange={updateReading}
+                />
               )}
               <div className="flex justify-between items-center gap-2 text-sm">
                 <span className="font-medium tabular-nums">
@@ -354,8 +399,23 @@ export function PhotoImport(
                 </span>
               </div>
               <fieldset className="min-w-0" disabled={!!busy || saving}>
+                {image && groups.length > 0 && (
+                  <button
+                    type="button"
+                    className="tool-button w-full mb-2 text-amber-200"
+                    onClick={() => setMatching(true)}
+                    disabled={invalid}
+                  >
+                    <ScanLine size={17} />
+                    Check matching symbols · {groups.length}{" "}
+                    {groups.length === 1 ? "group" : "groups"}
+                  </button>
+                )}
                 <BarEditor
                   score={doc}
+                  notes={!invalid && (
+                    <PhotoNotes score={draft} index={index} image={image} onCheck={checkNotes} />
+                  )}
                   index={index}
                   value={input}
                   image={image}
@@ -366,7 +426,11 @@ export function PhotoImport(
                   onPasteBars={(text) => openTool("names", text)}
                   onSelect={select}
                   onConfirm={confirm}
-                  label={checks.length > 1 ? "Next check" : "Confirm"}
+                  label={checks.length > 1
+                    ? "Next check"
+                    : doc.measures[index].melody.length
+                    ? "Set chords"
+                    : "Confirm"}
                 />
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <button
@@ -390,6 +454,7 @@ export function PhotoImport(
                       className="tray-link text-amber-200"
                       onClick={() => {
                         setDoc(undo.doc);
+                        if (undo.noteEdits) setNoteEdits(undo.noteEdits);
                         setScan(undo.scan);
                         setIndex(undo.index);
                         setValue(null);
@@ -468,7 +533,9 @@ export function PhotoImport(
                   disabled={invalid}
                   onClick={melody}
                 >
-                  <Music2 size={17} />Read melody & rhythm <ChevronRight size={17} />
+                  <Music2 size={17} />
+                  {original ? "Review note estimates" : "Read melody & rhythm"}
+                  <ChevronRight size={17} />
                 </button>
               )}
               <p className="text-xs leading-relaxed text-zinc-400">

@@ -80,6 +80,45 @@ await audit(async (s) => {
   );
 
   await add();
+  // The X marks in this variation are deliberate unknowns. The player
+  // supplies their meaning, leaving one exception for individual review.
+  await s.evaluate(
+    `(async()=>{
+      const {printStudy}=await import('/tests/fixtures/score/printStudy.ts');
+      const labels=Array.from({length:16},(_,i)=>[i%2?'D':'XX']);
+      const blob=await (await fetch(printStudy({labels}))).blob();
+      const input=document.querySelector('input[aria-label="Choose photo"]');
+      const data=new DataTransfer();
+      data.items.add(new File([blob],'shapes.png',{type:'image/png'}));
+      input.files=data.files;
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+      return true;
+    })()`,
+  );
+  await s.waitFor("document.querySelector('[aria-label=\"Bar 15, check\"]')");
+  await s.click("Check matching symbols · 1 group");
+  await s.check(
+    "document.querySelectorAll('[aria-label=\"Matching symbols\"] canvas').length===8 && document.querySelector('#match-label').value===''",
+    "Unknowns need visible examples and no guessed spelling",
+  );
+  await s.click("Include symbol 8 in bar 15");
+  await s.run("fill", "#match-label", "A C");
+  await s.check("document.querySelector('form .main-action:disabled')", "Accepted two names");
+  await s.run("fill", "#match-label", "Dm");
+  await s.click("Use Dm for 7 selected");
+  await s.check(
+    "document.querySelector('[aria-label=\"Bar 13, Dm\"]') && document.querySelector('[aria-label=\"Bar 15, check\"]')",
+    "Batch edit lost an exclusion",
+  );
+  await s.click("Undo change");
+  await s.click("Check matching symbols · 1 group");
+  await s.click("Ignore selected marks");
+  await s.check(
+    "document.querySelector('[aria-label=\"Bar 1\"]') && document.querySelector('[aria-label=\"Bar 2, D\"]')",
+    "Ignoring marks changed the adjacent chord",
+  );
+  await s.click("Back to sources");
+  console.log("Repeated symbols, exclusion, invalid entries, ignore and undo passed.");
   await s.evaluate(
     "(async()=>{const {renderBridge}=await import('/tests/ui-audit/score_photo_cases.ts');const blob=await (await fetch(await renderBridge())).blob();const input=document.querySelector('input[aria-label=\"Choose photo\"]');const data=new DataTransfer();data.items.add(new File([blob],'practice.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;})()",
   );
@@ -128,8 +167,23 @@ await audit(async (s) => {
     "Invalid chord was saveable",
   );
   await s.run("fill", "#edit-bar", "Gm7 D/F#");
+  await s.run("click", "button[aria-label^='Bar 1,']");
+  await s.run("fill", "#edit-bar", "Dm G A7");
   await s.click("Save & play");
   await s.waitFor("document.querySelectorAll('article canvas').length===2");
+  await s.hand("dual");
+  for (const [w, h] of sizes) {
+    await s.resize(w, h);
+    await s.check(
+      `document.documentElement.scrollWidth <= innerWidth &&
+      document.querySelectorAll('article:first-child [aria-label^="Show buttons for"]').length===3 &&
+      Array.from(document.querySelectorAll('article')).every(a=>
+        a.scrollWidth<=a.clientWidth+1 &&
+        a.getBoundingClientRect().bottom<=document.querySelector('footer.fixed').getBoundingClientRect().top+1)`,
+      "Three printed changes hidden at " + w + " by " + h,
+    );
+  }
+  await s.resize(360, 740);
   await s.check(
     "document.querySelector('select[aria-label=\"Seconds per bar\"]')?.value==='1'",
     "Unmetered photo incorrectly inherited a tempo",

@@ -217,12 +217,14 @@ export function updateMeasureChord(
       harmony.confidence = 1.0;
       harmony.provenance = "photo-manual";
       harmony.unsupported = false;
+      harmony.needsReview = undefined;
     }
   } else if (measure.harmonies.length > 0) {
     measure.harmonies[0].raw = normalized;
     measure.harmonies[0].confidence = 1.0;
     measure.harmonies[0].provenance = "photo-manual";
     measure.harmonies[0].unsupported = false;
+    measure.harmonies[0].needsReview = undefined;
   } else {
     measure.harmonies.push({
       id: `${measure.id}-h-user`,

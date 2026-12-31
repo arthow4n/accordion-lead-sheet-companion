@@ -25,7 +25,9 @@ export function chordSheetText(doc: ScoreDocument) {
       rows.push("");
       index = row;
     }
-    const names = bar.harmonies.map((h) => "[" + h.raw + "]").join(" ");
+    // A question mark keeps an uncertain label visible as text. It cannot
+    // turn into an unqualified chord button during the chart conversion.
+    const names = bar.harmonies.map((h) => (h.needsReview ? "[?" : "[") + h.raw + "]").join(" ");
     rows[rows.length - 1] += names + " | ";
   }
   return rows.map((line) => line.trim()).join("\n");

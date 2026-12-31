@@ -6,9 +6,14 @@ import {
   reviewSmallPrint,
 } from "../../src/lib/score/photoDraft.ts";
 import { parseHumdrumScore } from "../../src/lib/score/humdrumParser.ts";
+import { chordSheetText } from "../../src/lib/score/scoreSong.ts";
+import { parseChordProLine } from "../../src/lib/parser/chordpro.ts";
+import { annotateHarmonyTransitions, enrichHarmonySequence } from "../../src/lib/score/harmony.ts";
 import {
+  applySymbolLabels,
   barAtCaret,
   editPhotoBoundary,
+  matchingSymbols,
   readBarList,
   replaceBarList,
 } from "../../src/lib/score/photoEdits.ts";
@@ -263,4 +268,99 @@ test("even confident alterations and cancellations outside the signature are che
       "low_melody_confidence",
     );
   }
+});
+
+test("a repeated label applies by printed occurrence, including two changes in the same bar", () => {
+  const scan = input();
+  const box = scan.symbols![0].box;
+  const symbols = scan.symbols = [
+    { box, index: 0, group: 1, review: true },
+    { box, index: 0, group: 2, review: true, raw: "G" },
+    { box, index: 0, group: 1, review: true },
+    { box, index: 1, group: 2, review: true, raw: "G" },
+    { box, index: 2, group: 1, review: true },
+    { box, index: 3, group: 1, review: true },
+  ];
+  const original = buildPhotoDraft(scan, "Study");
+  const doc = replaceBarList(original, 2, "- | Am");
+  expect(matchingSymbols(scan, doc)).toEqual([[symbols[0], symbols[2]], [symbols[1], symbols[3]]]);
+  const invalid = new Map([[symbols[0], "D7"], [symbols[1], "G/B C"]]);
+  expect(applySymbolLabels(scan, doc, invalid)).toBe(scan);
+  const edits = new Map([[symbols[0], "D7"], [symbols[1], ""], [symbols[2], "D7"], [
+    symbols[4],
+    "B",
+  ]]);
+  const checked = applySymbolLabels(scan, doc, edits);
+  expect(matchingSymbols(checked, doc)).toEqual([]);
+  const result = buildPhotoDraft(checked, "Study", undefined, doc);
+  expect(result.measures.map((m) => m.harmonies.map((h) => h.raw))).toEqual([
+    ["D7", "D7"],
+    ["G"],
+    [],
+    ["Am"],
+  ]);
+  expect(result.measures[0].harmonies.every((h) => h.provenance === "photo-manual")).toBe(true);
+  expect(result.issues.map((i) => i.measureId)).toEqual(["bar1"]);
+  expect(checked.symbols![4]).toBe(symbols[4]);
+  expect(doc.measures[0].harmonies.map((h) => h.raw)).toEqual(["G"]);
+  expect(validateScoreDocument(result).valid).toBe(true);
+});
+test("group review splits long runs, omits clear groups and permits exclusions", () => {
+  const scan = input(), box = scan.symbols![0].box;
+  scan.symbols = Array.from({ length: 19 }, (_, i) => ({
+    index: i % 4,
+    box,
+    raw: i < 17 ? "G" : "A",
+    group: i < 17 ? 1 : 2,
+    review: i < 17,
+  }));
+  const doc = buildPhotoDraft(scan, "Study");
+  const groups = matchingSymbols(scan, doc);
+  expect(groups.map((group) => group.length)).toEqual([8, 7, 2]);
+  const edits = new Map(groups.flat().slice(1).map((mark) => [mark, "G"]));
+  const updated = applySymbolLabels(scan, doc, edits);
+  const revised = buildPhotoDraft(updated, "Study");
+  expect(revised.issues.map((i) => i.measureId)).toEqual(["bar0"]);
+  expect(revised.measures[0].harmonies[0].needsReview).toBe(true);
+  expect(revised.measures[0].harmonies[1].needsReview).toBeUndefined();
+});
+test("an unconfirmed change has no grip or transition and survives a songbook round trip", () => {
+  const scan = input();
+  const draft = buildPhotoDraft(scan, "Study");
+  const changes = [draft.measures[0], draft.measures[2], draft.measures[1]].flatMap((m) =>
+    m.harmonies
+  );
+  const result = annotateHarmonyTransitions(enrichHarmonySequence(changes));
+  expect(result[0].detail).toBeDefined();
+  expect(result[1].detail).toBeUndefined();
+  expect(result[1].raw).toBe("D/F#");
+  expect(result[2].stradellaTransition).toBeUndefined();
+  expect(result[3].stradellaTransition).toBeDefined();
+  const exported = chordSheetText(draft);
+  expect(exported).toContain("[?D/F#]");
+  expect(parseChordProLine(exported).map((segment) => segment.chord).filter(Boolean)).toEqual([
+    "G/B",
+    "C",
+    "C",
+  ]);
+  const saved = JSON.parse(JSON.stringify(draft));
+  expect(validateScoreDocument(saved).valid).toBe(true);
+  const confirmed = replaceBarChords(saved, "bar2", "D/F#");
+  expect(enrichHarmonySequence(confirmed.measures[2].harmonies)[0].detail).toBeDefined();
+  saved.measures[2].harmonies[0].needsReview = "yes";
+  expect(validateScoreDocument(saved).valid).toBe(false);
+});
+test("a different model spelling never donates timing to a confirmed mark", () => {
+  const scan = input();
+  const base = buildPhotoDraft(scan, "Study");
+  const edited = replaceBarChords(base, "bar1", "Dm A7");
+  const model = parseHumdrumScore(
+    "*M4/4\n1g\tG:maj/B\n=\n2c\tC:maj\n2d\tC:maj\n!!linebreak\n1d\tD:maj/F#\n=\n1e\tE:min",
+    { readings: [] },
+  );
+  const result = buildPhotoDraft(scan, "Study", model, edited);
+  expect(result.measures[1].untimedChords).toBe(true);
+  expect(result.measures[1].harmonies.map((h) => h.raw)).toEqual(["Dm", "A7"]);
+  expect(result.measures[2].harmonies[0].needsReview).toBeUndefined();
+  expect(validateScoreDocument(result).valid).toBe(true);
 });

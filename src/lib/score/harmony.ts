@@ -39,6 +39,10 @@ export function annotateHarmonyTransitions(
 ): EnrichedHarmonyEvent[] {
   let previousColumn: number | undefined = initialColumn;
   return events.map((event) => {
+    if (event.needsReview) {
+      previousColumn = undefined;
+      return event;
+    }
     const currentColumn = getStradellaMovementColumn(event.detail);
     const stradellaTransition = computeStradellaTransition(previousColumn, currentColumn);
     if (currentColumn !== undefined) previousColumn = currentColumn;
@@ -63,6 +67,10 @@ export function enrichHarmonySequence(
         b.event.offset.numerator * a.event.offset.denominator || a.index - b.index
     )
     .map(({ event }) => {
+      if (event.needsReview) {
+        previousGrip = undefined;
+        return { ...event };
+      }
       const raw = !event.unsupported && normalizeChordLookupCandidates([event.raw]).chords[0];
       if (!raw) {
         return { ...event, issue: "invalid-chord" as const };

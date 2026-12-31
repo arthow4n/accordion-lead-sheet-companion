@@ -6,13 +6,15 @@ import { scorePitchLabel } from "../lib/score/labels.ts";
 import { validateScoreDocument } from "../lib/score/validation.ts";
 import { BarEditor, barInputError, chordText } from "./BarEditor.tsx";
 import { ScoreNotation } from "./ScoreNotation.tsx";
+import { PhotoCrop } from "./PhotoSource.tsx";
 
-export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
+export function ScoreBarEditor({ score, index, image, onClose, onApply, notesOnly }: {
   score: ScoreDocument;
   index: number;
   image?: HTMLImageElement;
   onClose: () => void;
   onApply: (next: ScoreDocument) => Promise<void>;
+  notesOnly?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const measure = score.measures[index];
@@ -40,7 +42,7 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
     );
   const save = async () => {
     if (working || barInputError(chords)) return;
-    const updated = replaceBarChords(score, measure.id, chords);
+    const updated = notesOnly ? score : replaceBarChords(score, measure.id, chords);
     const draft: ScoreDocument = {
       ...updated,
       measures: updated.measures.map((m, i) => i === index ? { ...m, melody: notes } : m),
@@ -88,19 +90,29 @@ export function ScoreBarEditor({ score, index, image, onClose, onApply }: {
         <p className="text-sm text-zinc-400">
           Edit as written. The original notation stays unchanged.
         </p>
-        <BarEditor
-          score={score}
-          index={index}
-          value={chords}
-          image={image}
-          onChange={setChords}
-          onConfirm={save}
-          label="Save"
-        />
+        {notesOnly
+          ? image && measure.sourceBox && (
+            <PhotoCrop
+              image={image}
+              box={measure.sourceBox}
+              label={"Printed notes in bar " + (index + 1)}
+            />
+          )
+          : (
+            <BarEditor
+              score={score}
+              index={index}
+              value={chords}
+              image={image}
+              onChange={setChords}
+              onConfirm={save}
+              label="Save"
+            />
+          )}
         {note && (
           <details
             className="space-y-2 border-t border-zinc-800"
-            open={measure.melody.some(noteNeedsCheck) || undefined}
+            open={notesOnly || measure.melody.some(noteNeedsCheck) || undefined}
           >
             <summary className="font-semibold cursor-pointer py-3">
               Edit melody · {notes.length} events

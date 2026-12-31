@@ -1,13 +1,21 @@
 import type { ScorePhotoPreprocessingResult } from "../../types/score.ts";
 import { decodePhotoForGuidance } from "./photoGuidance.ts";
 import { preprocessScorePhoto } from "./photoPreprocessing.ts";
+import { readPrintDetail } from "./printDetail.ts";
 import { extractStaffCropTensor } from "./omrPreprocessing.ts";
 import { terminateOmrWorker, transcribeStripsWithOmr } from "./omrClient.ts";
 
-export async function readPrintedPage(file: File, signal: AbortSignal) {
+export async function readPrintedPage(file: Blob, signal: AbortSignal) {
   const decoded = await decodePhotoForGuidance(file);
   try {
-    return await preprocessScorePhoto(decoded.bitmap, { signal });
+    const scan = await preprocessScorePhoto(decoded.bitmap, { signal });
+    try {
+      return await readPrintDetail(decoded.bitmap, scan, signal);
+    } catch {
+      signal.throwIfAborted();
+      // A constrained device can still use the first, whole-page pass.
+      return scan;
+    }
   } finally {
     decoded.close();
   }

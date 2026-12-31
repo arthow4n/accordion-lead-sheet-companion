@@ -15,7 +15,7 @@ export interface GlyphBounds {
   bottom: number;
 }
 
-interface Pattern {
+export interface Pattern {
   ratio: number;
   values: Uint8Array;
 }
@@ -198,15 +198,24 @@ function getTemplates(): Template[] {
   return templates;
 }
 
+export function printDistance(a: Pattern, b: Pattern) {
+  const stretch = Math.abs(Math.log(a.ratio / b.ratio));
+  if (stretch > .34) return 1;
+  let dot = 0;
+  for (let i = 0; i < a.values.length; i++) dot += a.values[i] * b.values[i];
+  return 1 - dot / (1024 * 1024) + .26 * stretch;
+}
+
 export function matchPrint(image: GlyphImage, bounds: GlyphBounds) {
   const sample = pattern(image, bounds);
   let best = 1, second = 1, text = "", direction = false;
+  let letter = "", letterError = 1;
   for (const template of getTemplates()) {
-    const stretch = Math.abs(Math.log(template.ratio / sample.ratio));
-    if (stretch > .34) continue;
-    let score = 0;
-    for (let i = 0; i < sample.values.length; i++) score += sample.values[i] * template.values[i];
-    const error = 1 - score / (1024 * 1024) + .26 * stretch;
+    const error = printDistance(sample, template);
+    if (!template.direction && template.raw.length === 1 && error < letterError) {
+      letter = template.raw;
+      letterError = error;
+    }
     if (error < best) {
       if (text !== template.raw) second = best;
       best = error;
@@ -219,6 +228,12 @@ export function matchPrint(image: GlyphImage, bounds: GlyphBounds) {
   // fit or near ties and keep borderline matches visibly marked for review.
   const review = best > .115 || margin < .024;
   const accepted = best < .17 && margin > (best > .125 ? .024 : .008);
-  if (accepted && direction) return null;
-  return { raw: accepted ? text : undefined, review: review || !accepted };
+  return {
+    sample,
+    best,
+    letter: letterError < .175 && letterError < best + .018 ? letter : undefined,
+    direction: accepted && direction ? text : undefined,
+    raw: accepted && !direction ? text : undefined,
+    review: review || !accepted || direction,
+  };
 }
